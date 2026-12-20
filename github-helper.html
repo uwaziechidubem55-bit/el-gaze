@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>EL gaze · GitHub Helper</title>
+<style>
+:root{color-scheme:dark;--bg:#09111f;--panel:#111d31;--line:#263955;--text:#edf4ff;--muted:#a9bad2;--cyan:#62e6d0;--blue:#83aaff;--amber:#ffcf70}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 80% 0%,#18345a 0,transparent 38%),var(--bg);color:var(--text);font:16px/1.55 system-ui,-apple-system,Segoe UI,sans-serif}main{max-width:900px;margin:0 auto;padding:38px 20px 70px}.eyebrow{color:var(--cyan);letter-spacing:.16em;text-transform:uppercase;font-size:.75rem;font-weight:800}.hero{padding:18px 0 24px}h1{font-size:clamp(2.3rem,7vw,4.5rem);line-height:1;margin:.5rem 0 1rem;letter-spacing:-.055em}h1 span{color:var(--cyan)}p{color:var(--muted)}.card{background:linear-gradient(145deg,rgba(20,34,55,.96),rgba(14,25,42,.96));border:1px solid var(--line);border-radius:18px;padding:22px;margin:17px 0;box-shadow:0 14px 40px #0003}.row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}label{font-weight:700;display:block;margin-bottom:8px}input{width:min(100%,560px);padding:13px 14px;border:1px solid #456080;border-radius:10px;background:#081321;color:white;font:inherit}button,.button{cursor:pointer;border:0;border-radius:10px;padding:11px 15px;background:var(--cyan);color:#092019;font:700 14px system-ui;text-decoration:none;display:inline-flex;align-items:center;gap:8px}button.secondary,.button.secondary{background:#203653;color:var(--text);border:1px solid #385477}button:hover,.button:hover{filter:brightness(1.08)}.step{display:grid;grid-template-columns:40px 1fr;gap:14px;margin:17px 0}.num{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:#173c52;color:var(--cyan);font-weight:900}.step h3{margin:2px 0 5px}.step p{margin:0}.callout{border-left:3px solid var(--amber);padding:9px 13px;background:#302a1b;border-radius:0 8px 8px 0;color:#ffe8ba}.success{border-left-color:var(--cyan);background:#102d2b;color:#c9fff4}code,pre{font-family:ui-monospace,SFMono-Regular,Consolas,monospace}pre{background:#07101c;border:1px solid #223750;color:#d9e8ff;padding:15px;border-radius:12px;overflow:auto;white-space:pre-wrap;word-break:break-word}.tabs{display:flex;gap:8px;margin-bottom:14px}.tab{background:transparent;color:var(--muted);border:1px solid var(--line)}.tab.active{background:#193a4d;color:var(--cyan);border-color:#347b7a}.pane{display:none}.pane.active{display:block}.small{font-size:.9rem}.footer{border-top:1px solid var(--line);margin-top:34px;padding-top:18px;color:var(--muted);font-size:.88rem}.badge{display:inline-block;border:1px solid #3b597a;border-radius:999px;padding:3px 9px;color:#cfe2ff;font-size:.78rem}@media(max-width:560px){main{padding:24px 14px 50px}.card{padding:17px}.row>*{width:100%;justify-content:center}}
+</style>
+</head>
+<body>
+<main>
+  <header class="hero">
+    <div class="eyebrow">EL gaze · GitHub helper</div>
+    <h1>Take your project<br>to <span>GitHub.</span></h1>
+    <p>This guide helps you publish the EL gaze starter yourself. It does not log in, ask for credentials, or send files anywhere. Choose the browser upload route or use Git commands locally.</p>
+    <span class="badge">No token required in this page</span>
+  </header>
+
+  <section class="card">
+    <label for="repo">Your GitHub repository URL</label>
+    <div class="row"><input id="repo" type="url" value="https://github.com/uwaziechidubem55-bit/el-gaze.git" autocomplete="url"><button id="update">Update commands</button><a class="button secondary" href="https://github.com/uwaziechidubem55-bit/el-gaze" target="_blank" rel="noopener">Open your EL gaze repo ↗</a></div>
+    <p class="small">Create an <strong>empty</strong> repo named <code>el-gaze</code>. For the easiest first push, leave “Add a README”, .gitignore, and license unchecked—the project already has its own files.</p>
+  </section>
+
+  <section class="card">
+    <div class="tabs" role="tablist"><button class="tab active" data-tab="browser">Browser upload</button><button class="tab" data-tab="git">Git commands</button></div>
+    <div class="pane active" id="browser">
+      <div class="step"><div class="num">1</div><div><h3>Download and extract the starter ZIP</h3><p>Download <strong>el-gaze-source-preview.zip</strong> from this chat and extract it on your device or build machine. Open the extracted <code>el-gaze</code> folder.</p></div></div>
+      <div class="step"><div class="num">2</div><div><h3>Create your empty repository</h3><p>Use the button above. Give it the name <code>el-gaze</code> (or your preferred name), choose public or private, then create it without auto-generated files.</p></div></div>
+      <div class="step"><div class="num">3</div><div><h3>Upload the project files</h3><p>In your new GitHub repo, choose <strong>Add file → Upload files</strong>. Upload the contents of the extracted <code>el-gaze</code> folder (including the <code>docs</code> and <code>scripts</code> folders), not the ZIP itself. If folder drag-and-drop does not preserve subfolders, create each folder in GitHub and upload its files into the matching path.</p></div></div>
+      <div class="step"><div class="num">4</div><div><h3>Commit the upload</h3><p>At the bottom of the upload page, use a message such as <code>Prepare EL gaze project scaffold</code>, then click <strong>Commit changes</strong>.</p></div></div>
+      <p class="callout success"><strong>Done:</strong> the project is in your GitHub repo. You can later clone it to make changes and test them in a VM.</p>
+    </div>
+    <div class="pane" id="git">
+      <p>Run these commands in a terminal from inside the extracted <code>el-gaze</code> folder. They use your repo URL; update it above if needed.</p>
+      <pre id="commands">cd el-gaze
+git init -b main
+git add .
+git commit -m "Prepare EL gaze project scaffold"
+git remote add origin https://github.com/uwaziechidubem55-bit/el-gaze.git
+git push -u origin main</pre>
+      <h3>Sign in without manually creating or pasting a token</h3>
+      <p>Install <a href="https://cli.github.com/" target="_blank" rel="noopener">GitHub CLI (gh)</a>, then run this once in your terminal. It opens GitHub's browser sign-in/authorization flow:</p>
+      <pre>gh auth login --hostname github.com --git-protocol https --web
+gh auth setup-git</pre>
+      <p>After the browser confirms sign-in, run the push commands above. GitHub CLI handles authentication for Git; you do not paste a token into the helper or repo URL.</p>
+      <div class="row"><button id="copy">Copy commands</button><button class="secondary" id="download">Download commands (.txt)</button></div>
+      <p class="callout"><strong>Authentication:</strong> GitHub may open a browser sign-in or use your configured Git Credential Manager. Never paste a password or access token into this helper, a command, or a remote URL.</p>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>What’s in the starter?</h2>
+    <p>Project overview, architecture proposal, roadmap, initial license-review notes, safety policy, and the local GitHub helper script. It is a planning scaffold—not a working OS or bootable image yet.</p>
+    <p class="small">The referenced upstream projects have different licenses. Review their full license files and source before incorporating or redistributing their code.</p>
+  </section>
+  <footer class="footer">EL gaze · 7th-generation computer concept · Local helper only. This page has no GitHub API integration and cannot push files by itself.</footer>
+</main>
+<script>
+const repo=document.getElementById('repo'), commands=document.getElementById('commands');
+function makeCommands(){let u=repo.value.trim()||'https://github.com/YOUR-USERNAME/el-gaze.git';if(!/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+(?:\.git)?$/.test(u)&&!/^git@github\.com:[\w.-]+\/[\w.-]+(?:\.git)?$/.test(u)){repo.setCustomValidity('Use an https://github.com/owner/repo.git URL or git@github.com:owner/repo.git');repo.reportValidity();return}repo.setCustomValidity('');commands.textContent=`cd el-gaze\ngit init -b main\ngit add .\ngit commit -m "Prepare EL gaze project scaffold"\ngit remote add origin ${u}\ngit push -u origin main`}
+document.getElementById('update').addEventListener('click',makeCommands);repo.addEventListener('change',makeCommands);
+document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active',t===b));document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('active',p.id===b.dataset.tab))}));
+document.getElementById('copy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(commands.textContent);document.getElementById('copy').textContent='Copied!'}catch(e){const r=document.createRange();r.selectNodeContents(commands);const s=getSelection();s.removeAllRanges();s.addRange(r);document.getElementById('copy').textContent='Select the highlighted text and copy'}});
+document.getElementById('download').addEventListener('click',()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([commands.textContent+'\n'],{type:'text/plain'}));a.download='el-gaze-github-commands.txt';a.click();URL.revokeObjectURL(a.href)});
+</script>
+</body>
+</html>

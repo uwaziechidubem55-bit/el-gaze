@@ -1,0 +1,21 @@
+# OS images and local build outputs
+*.iso
+*.img
+*.qcow2
+*.vdi
+*.vmdk
+build/
+dist/
+
+# Local secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Editor / OS noise
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

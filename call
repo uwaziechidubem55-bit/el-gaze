@@ -1,0 +1,42 @@
+#!/usr/bin/env python3
+"""EL gaze session activation entry point (native service integration stub).
+
+Usage: call EL
+
+This repository is currently a browser prototype; the native session service
+is not implemented yet. When present, `call EL` asks that service to activate
+the EL gaze assistant session. It does not silently grant camera, biometric,
+network, payment, desktop-control, or security-tool permission.
+"""
+from __future__ import annotations
+
+import os
+import shutil
+import sys
+
+SERVICE = "el-gaze-session"
+
+
+def main() -> int:
+    if len(sys.argv) != 2 or sys.argv[1].casefold() != "el":
+        print("Usage: call EL", file=sys.stderr)
+        return 2
+
+    executable = shutil.which(SERVICE)
+    if executable is None:
+        print(
+            "EL gaze native session service is not installed. This repository "
+            "currently contains a browser prototype, so no microphone, camera, "
+            "or system features were activated.",
+            file=sys.stderr,
+        )
+        return 3
+
+    # The future native service owns session activation and permission checks.
+    # Pass only the fixed wake phrase; never forward arbitrary user text as a command.
+    os.execv(executable, [executable, "activate-session", "--wake-phrase", "EL"])
+    return 127
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

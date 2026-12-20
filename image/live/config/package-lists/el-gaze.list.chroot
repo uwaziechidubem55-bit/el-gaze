@@ -1,0 +1,31 @@
+# Minimal desktop/live-image foundation; all packages come from Debian's signed repositories.
+# This is an early VM image baseline, not a finished OS or release image.
+linux-image-amd64
+live-boot
+live-config
+live-config-systemd
+systemd-sysv
+lightdm
+xfce4
+xfce4-terminal
+network-manager
+network-manager-gnome
+firefox-esr
+libreoffice-writer
+libreoffice-calc
+libreoffice-gtk3
+mousepad
+thunar
+thunar-volman
+udisks2
+policykit-1
+pipewire
+pipewire-pulse
+wireplumber
+pavucontrol
+fonts-dejavu
+fonts-noto-core
+fonts-noto-color-emoji
+sudo
+ca-certificates
+
