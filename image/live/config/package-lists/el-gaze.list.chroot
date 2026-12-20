@@ -18,7 +18,6 @@ mousepad
 thunar
 thunar-volman
 udisks2
-policykit-1
 pipewire
 pipewire-pulse
 wireplumber
@@ -29,3 +28,5 @@ fonts-noto-color-emoji
 sudo
 ca-certificates
 
+polkitd
+pkexec

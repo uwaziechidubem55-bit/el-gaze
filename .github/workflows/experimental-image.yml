@@ -1,0 +1,39 @@
+name: Experimental Debian image
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: debian:trixie
+      options: --privileged
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build tools
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            ca-certificates debian-archive-keyring live-build debootstrap \
+            xorriso squashfs-tools dosfstools mtools \
+            grub-pc-bin grub-efi-amd64-bin grub-efi-ia32-bin \
+            qemu-system-x86 qemu-utils ovmf
+
+      - name: Build experimental ISO
+        run: |
+          export EL_GAZE_BUILD_WORKDIR=/tmp/el-gaze-live-build
+          bash scripts/build-vm-image.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: el-gaze-amd64-unstable
+          path: |
+            build/el-gaze-amd64-unstable.iso
+            build/el-gaze-amd64-unstable.iso.sha256
+          if-no-files-found: error
+          retention-days: 3
