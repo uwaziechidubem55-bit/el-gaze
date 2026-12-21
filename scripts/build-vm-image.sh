@@ -46,8 +46,14 @@ cd "$WORK_DIR"
 rm -rf "$WORK_DIR/config"
 cp -a "$IMAGE_DIR/config" .
 lb config \
+  --ignore-system-defaults \
   --distribution trixie \
   --architectures amd64 \
+  --mirror-bootstrap http://deb.debian.org/debian \
+  --mirror-chroot http://deb.debian.org/debian \
+  --mirror-binary http://deb.debian.org/debian \
+  --mirror-chroot-security http://security.debian.org/debian-security \
+  --mirror-binary-security http://security.debian.org/debian-security \
   --binary-images iso-hybrid \
   --debian-installer live \
   --bootappend-live 'boot=live components username=elgaze hostname=el-gaze locales=en_US.UTF-8 keyboard-layouts=us' \
