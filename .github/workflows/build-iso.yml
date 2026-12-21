@@ -50,7 +50,7 @@ jobs:
           retention-days: 7
 
   qemu-boot-test:
-    name: QEMU boot smoke test
+    name: QEMU graphical boot smoke test
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -74,9 +74,9 @@ jobs:
             fi
           done
           sudo apt-get update
-          sudo apt-get install -y qemu-system-x86
+          sudo apt-get install -y qemu-system-x86 tesseract-ocr
 
-      - name: Boot ISO and check graphical target
+      - name: Boot ISO with virtual display and inspect desktop
         run: python3 scripts/ci-qemu-smoke.py
 
       - name: Upload QEMU serial log
@@ -84,6 +84,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: el-gaze-qemu-boot-log
-          path: build/qemu-serial.log
+          path: |
+            build/qemu-serial.log
+            build/qemu-screen.ppm
+            build/qemu-screen-ocr.txt
           if-no-files-found: warn
           retention-days: 7
