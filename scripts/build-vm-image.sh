@@ -37,6 +37,7 @@ mkdir -p "$IMAGE_DIR/config/includes.chroot/opt/el-gaze/scripts"
 install -D -m 0644 "$ROOT/scripts/optional_apps.py" "$IMAGE_DIR/config/includes.chroot/opt/el-gaze/scripts/optional_apps.py"
 install -D -m 0644 "$ROOT/scripts/desktop_apps.py" "$IMAGE_DIR/config/includes.chroot/opt/el-gaze/scripts/desktop_apps.py"
 install -D -m 0644 "$ROOT/scripts/voice_recognition.py" "$IMAGE_DIR/config/includes.chroot/opt/el-gaze/scripts/voice_recognition.py"
+
 # Bundle upstream sources and their license notices, excluding VCS history and generated dependencies/caches.
 rm -rf "$IMAGE_DIR/config/includes.chroot/opt/el-gaze/vendor"
 mkdir -p "$IMAGE_DIR/config/includes.chroot/opt/el-gaze/vendor"
@@ -47,6 +48,8 @@ rm -rf "$WORK_DIR/config"
 cp -a "$IMAGE_DIR/config" .
 lb config \
   --ignore-system-defaults \
+  --mode debian \
+  --initramfs live-boot \
   --distribution trixie \
   --architectures amd64 \
   --linux-packages linux-image \
