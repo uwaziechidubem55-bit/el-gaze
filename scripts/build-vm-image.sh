@@ -38,7 +38,6 @@ mkdir -p "$IMAGE_DIR/config/includes.chroot/opt/el-gaze/scripts"
 install -D -m 0644 "$ROOT/scripts/optional_apps.py" "$IMAGE_DIR/config/includes.chroot/opt/el-gaze/scripts/optional_apps.py"
 install -D -m 0644 "$ROOT/scripts/desktop_apps.py" "$IMAGE_DIR/config/includes.chroot/opt/el-gaze/scripts/desktop_apps.py"
 install -D -m 0644 "$ROOT/scripts/voice_recognition.py" "$IMAGE_DIR/config/includes.chroot/opt/el-gaze/scripts/voice_recognition.py"
-
 # Bundle upstream sources and their license notices, excluding VCS history and generated dependencies/caches.
 rm -rf "$IMAGE_DIR/config/includes.chroot/opt/el-gaze/vendor"
 mkdir -p "$IMAGE_DIR/config/includes.chroot/opt/el-gaze/vendor"
@@ -66,7 +65,7 @@ lb config \
   --firmware-binary false \
   --binary-images iso-hybrid \
   --debian-installer live \
-  --bootappend-live 'boot=live components username=elgaze hostname=el-gaze locales=en_US.UTF-8 keyboard-layouts=us' \
+  --bootappend-live 'boot=live components username=elgaze hostname=el-gaze locales=en_US.UTF-8 keyboard-layouts=us console=tty0 console=ttyS0,115200n8 systemd.show_status=1' \
   --apt-recommends true
 lb build
 

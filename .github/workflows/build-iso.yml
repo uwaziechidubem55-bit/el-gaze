@@ -1,4 +1,4 @@
-name: Build EL gaze ISO
+name: Build EL gaze ISO and QEMU boot test
 
 on:
   workflow_dispatch:
@@ -23,7 +23,6 @@ jobs:
     name: Build Debian amd64 live ISO
     runs-on: ubuntu-24.04
     timeout-minutes: 360
-
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -48,4 +47,43 @@ jobs:
             build/el-gaze-amd64-unstable.iso
             build/el-gaze-amd64-unstable.iso.sha256
           if-no-files-found: error
+          retention-days: 7
+
+  qemu-boot-test:
+    name: QEMU boot smoke test
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Download ISO artifact from this workflow run
+        uses: actions/download-artifact@v4
+        with:
+          name: el-gaze-amd64-unstable-iso
+          path: build
+
+      - name: Install QEMU
+        run: |
+          for source in /etc/apt/sources.list.d/*; do
+            [ -f "$source" ] || continue
+            if grep -qF 'packages.microsoft.com' "$source"; then
+              echo "Removing unused Microsoft apt source: $source"
+              sudo rm -f -- "$source"
+            fi
+          done
+          sudo apt-get update
+          sudo apt-get install -y qemu-system-x86
+
+      - name: Boot ISO and check graphical target
+        run: python3 scripts/ci-qemu-smoke.py
+
+      - name: Upload QEMU serial log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: el-gaze-qemu-boot-log
+          path: build/qemu-serial.log
+          if-no-files-found: warn
           retention-days: 7
