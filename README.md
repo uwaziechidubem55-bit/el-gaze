@@ -1,43 +1,65 @@
 # EL gaze
 
-**A 7th-generation computer experience — repo-ready prototype, not yet a replacement operating system.**
+**A personal computing environment shaped around focus, creativity, and control.**
 
-EL gaze is planned as a Linux-based, x86-64 desktop distribution with an AI-first shell. Its first milestone is a safe virtual-machine prototype; it will not modify or replace the host computer's operating system during development.
+EL gaze is envisioned as a complete desktop platform: a calm, capable place to work, create, communicate, and explore ideas—with privacy and user choice at its foundation.
 
-## Product intent
+## The vision
 
-- Make OpenUltron's **assistant** capability the system's primary AI entry point.
-- Include all capabilities from OpenUltron and MasterPeon as built-in EL gaze OS features, following source/license/platform review—including assistant, PC-control, security-lab, communications, account/payment, and selfie-based functions. The owner additionally requested consent-based local face recognition/verification; the reviewed OpenUltron docs describe Voice ID, not face recognition. Face/voice cues cannot reliably establish whether someone is lying, so EL gaze will not present a lie verdict or score. Sensitive features are available in the OS but require explicit opt-in, permissions, and safe isolation; identify any licensing/platform blocker rather than silently omitting functionality.
-- Offer a future-facing desktop: voice-first and keyboard/pointer-accessible interaction, local-first privacy controls, modular workspaces, and explicit permission boundaries.
-- Keep experimental features isolated and reversible.
+EL gaze will bring the everyday essentials of a computer into one considered experience. A responsive desktop, a flexible app library, and connected workflows will help people move naturally between focused work and creative exploration.
 
-## Current status
+The platform will be designed to feel coherent from first startup through daily use. Its visual identity, system controls, apps, and assistant experiences will be made for EL gaze rather than assembled as disconnected parts.
 
-The repo contains a working, standalone **desktop-shell prototype** at `apps/shell/index.html`, plus the planning and safety foundation. The prototype runs locally in a modern browser and includes a clean wallpaper desktop with a centered original logo, icon-only taskbar, vertically tabbed Horizon App Shelf, Horizon Align visual startup, local wallpaper selection, local Gaze Search plus a DuckDuckGo web-search handoff, multi-document EL Notepad, EL Writer and EL Sheets starter editors, Calculator, and clearly marked planned native apps. It is **not** a bootable OS, installer, or real Linux desktop session yet, and it does not contain copied third-party source code. OpenUltron's public README describes a Windows 10/11 application, so Linux compatibility must be assessed before integration. MasterPeon describes a Kali/Docker penetration-testing platform; its testing tools must remain restricted to authorized lab use.
+## What EL gaze will offer
 
-## Development path
+### A considered desktop
 
-1. Confirm a Linux base and run the first shell in a VM.
-2. Audit source trees, dependency licenses, platform assumptions, and feature boundaries for both projects.
-3. Build the EL gaze desktop shell and settings/permission model.
-4. Port all OpenUltron capabilities as built-in EL gaze features, including voice, assistant, approved PC control, channels, and integrations; preserve notices and document any platform-specific implementation.
-5. Integrate all MasterPeon capabilities as built-in features, including account/payment/selfie flows and the Security Lab; isolate execution tools, gate sensitive actions, and document licensing/platform blockers rather than silently dropping functions.
-6. Test VM snapshots, upgrades, rollback, privacy, accessibility, and hardware support.
-7. Only after those gates: produce a signed, documented install image and a recovery path. Never install over a user's current OS without an explicit, informed choice and a tested backup.
+A customizable desktop will bring together a searchable Start experience, taskbar, system tray, notifications, quick settings, workspaces, and adaptable windows. Keyboard, pointer, touch, and accessibility features will be treated as first-class ways to use the system.
 
-## Repo layout
+### Tools for everyday work
 
-- `apps/shell/index.html` standalone EL gaze desktop-shell prototype
-- `docs/` product, architecture, security, licensing, app-platform, and milestone decisions
-- `integrations/openultron/` adapter or port (future; pending audit)
-- `integrations/masterpeon/` built-in Security Lab integration (future; pending audit)
-- `call` executable entry point: `call EL` requests activation from the future native session service; it currently fails closed because the native service is not implemented
-- `images/` reproducible VM/installer image definitions (future)
-- `tests/` prototype smoke tests (growing into integration, VM, and safety tests)
+The EL app family will grow around clear, useful workflows, including:
 
-## Upstream references
+- **EL Notepad** for quick notes and plain text
+- **EL Word** for writing and document creation
+- **EL Excel** for calculations and data organization
+- **EL PowerPoint** for presentations and storytelling
+- **Files, Calendar, Settings, and other essentials** for managing daily work
 
-- OpenUltron: https://github.com/codeWithNitish01/OpenUltron
-- Master-peon: https://github.com/uwaziechidubem55-bit/Master-peon
+### An assistant on your terms
 
-Do not assume upstream code is included merely because it is referenced here. Preserve upstream license files and notices if code is later incorporated. See `docs/licensing.md`.
+**EL Assistant** will help people find information, work with EL apps, and complete supported tasks. Its permissions will be understandable and granular. Microphone, camera, screen access, connected services, and system actions will remain under the user’s control, with clear indicators and an easy way to stop or revoke access.
+
+### A space to create and explore
+
+Creative tools will support visual concepts, 3D exploration, and hologram-style presentations. Generated concepts will be clearly presented as creative material—not as tested, manufactured, or engineering-validated products.
+
+### Privacy and trust built in
+
+EL gaze will aim to keep personal content on the device by default. Settings will explain what each capability can access, when it is active, and how to turn it off. Sensitive actions will require clear consent and appropriate confirmation.
+
+## Design principles
+
+- **Human-centered:** make common tasks clear, comfortable, and accessible.
+- **EL-first:** give the platform a consistent identity across desktop, apps, and services.
+- **Private by default:** minimize collection and make data handling easy to understand.
+- **User-directed:** keep permissions, automation, and system changes under informed user control.
+- **Creative and practical:** balance expressive ideas with dependable everyday tools.
+- **Transparent:** communicate capabilities and limitations plainly.
+
+## Building toward the vision
+
+EL gaze is being developed in stages. The long-term goal is a cohesive desktop platform with dependable apps, well-defined system services, accessible controls, and a reliable update and recovery experience. Features will be introduced as they are designed, implemented, tested, and ready to use.
+
+## Project structure
+
+- `apps/` — EL gaze desktop and application experiences
+- `assets/` — visual identity and interface assets
+- `docs/` — product, architecture, privacy, and development plans
+- `image/` — platform image configuration
+- `scripts/` — development and build utilities
+- `tests/` — automated checks for the project
+
+## Contributing
+
+Help shape EL gaze through thoughtful design, implementation, testing, and documentation. Contributions should support accessibility, privacy, security, and a consistent experience across the platform.
