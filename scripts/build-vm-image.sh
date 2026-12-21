@@ -61,6 +61,8 @@ lb config \
   --mirror-chroot-security http://security.debian.org/debian-security \
   --mirror-binary-security http://security.debian.org/debian-security \
   --security false \
+  --firmware-chroot false \
+  --firmware-binary false \
   --binary-images iso-hybrid \
   --debian-installer live \
   --bootappend-live 'boot=live components username=elgaze hostname=el-gaze locales=en_US.UTF-8 keyboard-layouts=us' \
