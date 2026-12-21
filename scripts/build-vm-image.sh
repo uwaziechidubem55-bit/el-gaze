@@ -38,10 +38,39 @@ mkdir -p "$IMAGE_DIR/config/includes.chroot/opt/el-gaze/scripts"
 install -D -m 0644 "$ROOT/scripts/optional_apps.py" "$IMAGE_DIR/config/includes.chroot/opt/el-gaze/scripts/optional_apps.py"
 install -D -m 0644 "$ROOT/scripts/desktop_apps.py" "$IMAGE_DIR/config/includes.chroot/opt/el-gaze/scripts/desktop_apps.py"
 install -D -m 0644 "$ROOT/scripts/voice_recognition.py" "$IMAGE_DIR/config/includes.chroot/opt/el-gaze/scripts/voice_recognition.py"
+
 # Bundle upstream sources and their license notices, excluding VCS history and generated dependencies/caches.
 rm -rf "$IMAGE_DIR/config/includes.chroot/opt/el-gaze/vendor"
 mkdir -p "$IMAGE_DIR/config/includes.chroot/opt/el-gaze/vendor"
 tar -C "$ROOT/vendor" --exclude='*/.git' --exclude='*/.venv' --exclude='*/node_modules' --exclude='*/__pycache__' --exclude='*/.pytest_cache' --exclude='*/build' --exclude='*/dist' -cf - . | tar -C "$IMAGE_DIR/config/includes.chroot/opt/el-gaze/vendor" -xf -
+
+# Install a delayed diagnostic timer into the live image.
+DIAG_DIR="$IMAGE_DIR/config/includes.chroot/etc/systemd/system"
+mkdir -p "$DIAG_DIR/timers.target.wants"
+
+cat > "$DIAG_DIR/el-gaze-qemu-diagnostics.service" <<'DIAG_SERVICE'
+[Unit]
+Description=EL gaze QEMU graphical boot diagnostics
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'if [ ! -e /dev/ttyS0 ]; then exit 0; fi; { echo "=== EL GAZE GRAPHICS DIAGNOSTICS ==="; systemctl show lightdm -p LoadState -p ActiveState -p SubState -p Result -p ExecMainStatus; systemctl --no-pager --full status lightdm; echo "=== LIGHTDM JOURNAL ==="; journalctl -b -u lightdm --no-pager -n 100; echo "=== LOGIND SEAT ==="; loginctl show-seat seat0; echo "=== DISPLAY DEVICES ==="; ls -la /dev/dri /tmp/.X11-unix 2>&1; echo "=== XORG LOGS ==="; for f in /var/log/lightdm/* /var/log/Xorg.0.log /var/log/Xorg.0.old; do if [ -f "$f" ]; then echo "--- $f ---"; tail -n 80 "$f"; fi; done; echo "=== END EL GAZE GRAPHICS DIAGNOSTICS ==="; } > /dev/ttyS0 2>&1'
+DIAG_SERVICE
+
+cat > "$DIAG_DIR/el-gaze-qemu-diagnostics.timer" <<'DIAG_TIMER'
+[Unit]
+Description=Delayed EL gaze QEMU graphical boot diagnostics
+
+[Timer]
+OnBootSec=90s
+Unit=el-gaze-qemu-diagnostics.service
+
+[Install]
+WantedBy=timers.target
+DIAG_TIMER
+
+ln -sfn ../el-gaze-qemu-diagnostics.timer \
+  "$DIAG_DIR/timers.target.wants/el-gaze-qemu-diagnostics.timer"
 
 cd "$WORK_DIR"
 rm -rf "$WORK_DIR/config"
