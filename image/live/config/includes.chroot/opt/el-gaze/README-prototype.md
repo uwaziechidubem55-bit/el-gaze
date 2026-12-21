@@ -1,43 +1,64 @@
 # EL gaze
 
-**A 7th-generation computer experience — repo-ready prototype, not yet a replacement operating system.**
+**A focused desktop environment for thoughtful, everyday work.**
 
-EL gaze is planned as a Linux-based, x86-64 desktop distribution with an AI-first shell. Its first milestone is a safe virtual-machine prototype; it will not modify or replace the host computer's operating system during development.
+EL gaze brings a clean desktop shell, practical productivity tools, and privacy-conscious controls together in one cohesive experience.
 
-## Product intent
+## Overview
 
-- Make OpenUltron's **assistant** capability the system's primary AI entry point.
-- Include all capabilities from OpenUltron and MasterPeon as built-in EL gaze OS features, following source/license/platform review—including assistant, PC-control, security-lab, communications, account/payment, and selfie-based functions. The owner additionally requested consent-based local face recognition/verification; the reviewed OpenUltron docs describe Voice ID, not face recognition. Face/voice cues cannot reliably establish whether someone is lying, so EL gaze will not present a lie verdict or score. Sensitive features are available in the OS but require explicit opt-in, permissions, and safe isolation; identify any licensing/platform blocker rather than silently omitting functionality.
-- Offer a future-facing desktop: voice-first and keyboard/pointer-accessible interaction, local-first privacy controls, modular workspaces, and explicit permission boundaries.
-- Keep experimental features isolated and reversible.
+The project is currently in early development. It includes a browser-based desktop shell and an experimental virtual-machine image recipe. It is not yet a complete operating system, production installer, or native desktop session.
 
-## Current status
+## What’s included
 
-The repo contains a working, standalone **desktop-shell prototype** at `apps/shell/index.html`, plus the planning and safety foundation. The prototype runs locally in a modern browser and includes a clean wallpaper desktop with a centered original logo, icon-only taskbar, vertically tabbed Horizon App Shelf, Horizon Align visual startup, local wallpaper selection, local Gaze Search plus a DuckDuckGo web-search handoff, multi-document EL Notepad, EL Writer and EL Sheets starter editors, Calculator, and clearly marked planned native apps. It is **not** a bootable OS, installer, or real Linux desktop session yet, and it does not contain copied third-party source code. OpenUltron's public README describes a Windows 10/11 application, so Linux compatibility must be assessed before integration. MasterPeon describes a Kali/Docker penetration-testing platform; its testing tools must remain restricted to authorized lab use.
+- Desktop shell with a Start panel, taskbar, system tray, and clock
+- Vertical app navigation and a searchable app shelf
+- On-device search across built-in app information and saved notes
+- EL Notepad, EL Word, and EL Excel starter tools
+- Wallpaper controls, calculator, and appearance settings
+- EL-branded startup, lock, sleep, and resume presentation states
+- Experimental x86-64 virtual-machine image configuration
 
-## Development path
+## What’s in development
 
-1. Confirm a Linux base and run the first shell in a VM.
-2. Audit source trees, dependency licenses, platform assumptions, and feature boundaries for both projects.
-3. Build the EL gaze desktop shell and settings/permission model.
-4. Port all OpenUltron capabilities as built-in EL gaze features, including voice, assistant, approved PC control, channels, and integrations; preserve notices and document any platform-specific implementation.
-5. Integrate all MasterPeon capabilities as built-in features, including account/payment/selfie flows and the Security Lab; isolate execution tools, gate sensitive actions, and document licensing/platform blockers rather than silently dropping functions.
-6. Test VM snapshots, upgrades, rollback, privacy, accessibility, and hardware support.
-7. Only after those gates: produce a signed, documented install image and a recovery path. Never install over a user's current OS without an explicit, informed choice and a tested backup.
+EL PowerPoint, EL Assistant, advanced workspace management, native file operations, software installation, and deeper system integration are not yet complete. Planned and preview entries in the interface are not finished features.
 
-## Repo layout
+## Run the desktop shell
 
-- `apps/shell/index.html` standalone EL gaze desktop-shell prototype
-- `docs/` product, architecture, security, licensing, app-platform, and milestone decisions
-- `integrations/openultron/` adapter or port (future; pending audit)
-- `integrations/masterpeon/` built-in Security Lab integration (future; pending audit)
-- `call` executable entry point: `call EL` requests activation from the future native session service; it currently fails closed because the native service is not implemented
-- `images/` reproducible VM/installer image definitions (future)
-- `tests/` prototype smoke tests (growing into integration, VM, and safety tests)
+From the repository root, start a local static server:
 
-## Upstream references
+```sh
+python3 -m http.server 8000
+```
 
-- OpenUltron: https://github.com/codeWithNitish01/OpenUltron
-- Master-peon: https://github.com/uwaziechidubem55-bit/Master-peon
+Open <http://localhost:8000/apps/shell/> in a modern browser.
 
-Do not assume upstream code is included merely because it is referenced here. Preserve upstream license files and notices if code is later incorporated. See `docs/licensing.md`.
+The browser shell stores supported preferences and documents in browser storage on the current device. It does not provide unrestricted access to host files, run system commands, or connect to a live assistant service.
+
+## Development checks
+
+```sh
+python3 -m unittest discover -s tests -p 'test_*.py' -v
+node tests/test_search_core.cjs
+node tests/test_spreadsheet_core.cjs
+```
+
+## Project structure
+
+- `apps/shell/` — desktop shell and browser-based app experiences
+- `assets/` — EL gaze visual assets
+- `docs/` — product, architecture, privacy, and development documentation
+- `image/` — experimental virtual-machine image configuration
+- `scripts/` — development and image-build utilities
+- `tests/` — shell, search, spreadsheet, and safety checks
+
+## Product principles
+
+- **EL-first:** use consistent EL gaze design and product language.
+- **Local-first:** keep user content on the device by default.
+- **Clear consent:** make sensitive capabilities opt-in, visible, and easy to stop.
+- **Safe by default:** constrain system actions and require clear confirmation for consequential changes.
+- **Honest status:** distinguish available features from previews and planned work.
+
+## Contributing and distribution
+
+Keep changes focused, tested, accessible, and consistent with EL gaze privacy and safety principles. Review the repository license and applicable dependency notices before redistribution.

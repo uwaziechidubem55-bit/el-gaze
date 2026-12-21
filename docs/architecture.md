@@ -1,30 +1,21 @@
-# EL gaze architecture (initial proposal)
+# EL gaze architecture
 
-## Target
+## Current implementation
 
-A Linux-based x86-64 desktop distribution developed and tested inside a virtual machine first. This is a deliberate foundation choice, not a claim that an installable OS exists yet. Hardware targets, base distribution, and boot strategy remain decisions to validate.
+The repository contains a standalone browser shell, local-first app experiences, a small search core, tests, and an experimental virtual-machine image recipe. The shell is implemented in `apps/shell/index.html`; its static assets are stored in `assets/` and `apps/shell/`.
 
-## Layers
+## Intended platform layers
 
-1. **Base system:** maintained Linux distribution, signed updates, recovery partition/image, least-privilege defaults.
-2. **EL gaze shell:** accessible, voice-first desktop surface; app launcher, workspace/task view, device/privacy controls, and a clear AI activity indicator.
-3. **AI integration:** an adapter boundary around OpenUltron's assistant functions. The upstream project describes a Windows app; Linux viability, dependencies, and individual functions must be audited before choosing native port, compatibility layer, or separate VM. Never silently enable desktop control.
-4. **Built-in capability/workflow layer:** OpenUltron and Master-peon capabilities are first-class, preinstalled EL gaze features—not optional third-party downloads. OpenUltron is the integrated assistant surface. Master-peon tools are available from the built-in Security Lab, but execute in a dedicated, isolated Kali/container/VM environment with explicit target scope, authorization confirmation, resource limits, audit logs, and a stop control. Built-in does not mean silently active or host-privileged; each capability remains off until the user explicitly starts it.
-5. **Safety and consent broker:** permissions per capability; clear target/scope selection; confirmation for destructive, external, or irreversible actions; audit logs with secrets excluded.
+1. **Desktop shell:** desktop surface, Start panel, taskbar, app windows, system tray, accessibility, and session states.
+2. **Apps:** independent EL gaze experiences with declared capabilities and consistent lifecycle behavior.
+3. **Local data:** user-controlled storage, export, recovery, and deletion.
+4. **Permission services:** native mediation for device access, network access, and system actions.
+5. **Platform services:** installation, updates, recovery, diagnostics, and hardware support.
 
-## Initial feature principles
+## Boundaries
 
-- Local-first where practical; disclose every network/API connection.
-- User-visible microphone, screen-capture, and automation indicators with immediate stop controls.
-- AI may suggest actions; consequential actions require user approval.
-- Security tools work only against owned or explicitly authorized lab targets; no stealth, persistence, or unattended exploitation features.
-- Updates are signed, reversible, and staged; VM snapshots are the first recovery mechanism.
-- Accessibility: keyboard-only operation, screen-reader semantics, scalable type, captions, and configurable voice interaction.
+The current browser shell is not a native desktop session. UI controls must not claim access to host capabilities they do not possess. Future native integrations should use narrow, documented interfaces, explicit user consent, observable state, and revocable grants. The assistant must not interpret generated text as a privileged command.
 
-## Decisions still needed
+## Validation
 
-- Base distribution and desktop framework.
-- Which precise OpenUltron assistant functions are in-scope and portable.
-- Which Master-peon features count as "other functions" and should be included.
-- Offline/local model and hardware requirements.
-- Whether the first deliverable is a VM image, installable ISO, or both.
+Use unit and smoke tests for app behavior, then validate native services and image builds in disposable virtual machines. Document limitations and recovery steps for every release candidate.

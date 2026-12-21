@@ -45,6 +45,10 @@ class ShellPrototypeSmokeTests(unittest.TestCase):
         self.assertIn('class="centerLogo"', self.html)
         self.assertIn('class="taskbar"', self.html)
         self.assertIn('id="wallpaperToggle"', self.html)
+        self.assertIn('id="quickSettings"', self.html)
+        self.assertIn('id="notificationCenter"', self.html)
+        self.assertIn('data-quick-toggle', self.html)
+        self.assertIn('Device settings are unchanged', self.html)
         self.assertIn('data-wallpaper-choice="glacier"', self.html)
         self.assertIn('id="wallpaperFile"', self.html)
         self.assertIn('function applyWallpaper(value)', self.html)
@@ -64,9 +68,9 @@ class ShellPrototypeSmokeTests(unittest.TestCase):
         self.assertIn('Save to device', self.html)
 
     def test_app_registry_and_safe_integration_statuses_exist(self):
-        for expected in ("Gaze Search", "OpenUltron AI", "Files & Spaces", "Notes", "EL Notepad", "EL Word", "EL Excel", "EL PowerPoint", "Calculator", "Web Browser", "App Center", "Calendar & Clock", "Terminal", "App Foundry", "Focus Workspace", "Security Lab", "Wallpaper Studio", "System Settings"):
+        for expected in ("Gaze Search", "EL Assistant", "Files & Spaces", "Notes", "EL Notepad", "EL Word", "EL Excel", "EL PowerPoint", "Calculator", "Web Browser", "App Center", "Calendar & Clock", "Terminal", "App Foundry", "Focus Workspace", "Security Lab", "Wallpaper Studio", "System Settings"):
             self.assertIn(expected, self.html)
-        self.assertIn("Integration planned", self.html)
+        self.assertIn("state:'Planned'", self.html)
         self.assertIn("No scanners, password tools, exploit tools, or network actions", self.html)
 
     def test_inline_javascript_parses(self):
