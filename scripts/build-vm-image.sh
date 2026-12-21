@@ -49,6 +49,8 @@ lb config \
   --ignore-system-defaults \
   --distribution trixie \
   --architectures amd64 \
+  --linux-packages linux-image \
+  --linux-flavours amd64 \
   --mirror-bootstrap http://deb.debian.org/debian \
   --mirror-chroot http://deb.debian.org/debian \
   --mirror-binary http://deb.debian.org/debian \
