@@ -9,6 +9,7 @@ fail() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 [[ "$(uname -s)" == Linux ]] || fail 'Build only on a Linux host (or a Linux VM).'
 command -v lb >/dev/null || fail 'live-build is missing. Install it on a disposable Debian build VM, then retry.'
 command -v dpkg >/dev/null || fail 'dpkg is required.'
+[[ -s /usr/share/keyrings/debian-archive-keyring.gpg ]] || fail 'Install debian-archive-keyring on the build host, then retry.'
 [[ "$(dpkg --print-architecture)" == amd64 ]] || fail 'This first reference image targets amd64; ARM64 is a later build target.'
 [[ -f "$IMAGE_DIR/config/package-lists/el-gaze.list.chroot" ]] || fail 'Image config is incomplete.'
 
@@ -59,6 +60,7 @@ lb config \
   --mirror-binary http://deb.debian.org/debian \
   --mirror-chroot-security http://security.debian.org/debian-security \
   --mirror-binary-security http://security.debian.org/debian-security \
+  --security false \
   --binary-images iso-hybrid \
   --debian-installer live \
   --bootappend-live 'boot=live components username=elgaze hostname=el-gaze locales=en_US.UTF-8 keyboard-layouts=us' \
