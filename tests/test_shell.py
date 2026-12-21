@@ -30,7 +30,8 @@ class ShellPrototypeSmokeTests(unittest.TestCase):
 
     def test_rising_launcher_and_boot_intro_are_present(self):
         self.assertIn('id="appShelf"', self.html)
-        self.assertIn('HORIZON APP SHELF', self.html)
+        self.assertIn('id="shelfTitle">Start', self.html)
+        self.assertIn('data-screen-action="sleep"', self.html)
         self.assertIn('class="shelfBody"', self.html)
         self.assertIn('.shelfTabs{flex-direction:column', self.html)
         self.assertIn('data-shelf-tab="pinned"', self.html)
@@ -63,7 +64,7 @@ class ShellPrototypeSmokeTests(unittest.TestCase):
         self.assertIn('Save to device', self.html)
 
     def test_app_registry_and_safe_integration_statuses_exist(self):
-        for expected in ("Gaze Search", "OpenUltron AI", "Files & Spaces", "Notes", "EL Notepad", "EL Writer", "EL Sheets", "Calculator", "Web Browser", "App Center", "Calendar & Clock", "Terminal", "App Foundry", "Focus Workspace", "Security Lab", "Wallpaper Studio", "System Settings"):
+        for expected in ("Gaze Search", "OpenUltron AI", "Files & Spaces", "Notes", "EL Notepad", "EL Word", "EL Excel", "EL PowerPoint", "Calculator", "Web Browser", "App Center", "Calendar & Clock", "Terminal", "App Foundry", "Focus Workspace", "Security Lab", "Wallpaper Studio", "System Settings"):
             self.assertIn(expected, self.html)
         self.assertIn("Integration planned", self.html)
         self.assertIn("No scanners, password tools, exploit tools, or network actions", self.html)
