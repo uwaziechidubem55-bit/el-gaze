@@ -64,7 +64,7 @@ jobs:
           name: el-gaze-amd64-unstable-iso
           path: build
 
-      - name: Install QEMU
+      - name: Install and verify QEMU and OCR
         run: |
           for source in /etc/apt/sources.list.d/*; do
             [ -f "$source" ] || continue
@@ -75,11 +75,14 @@ jobs:
           done
           sudo apt-get update
           sudo apt-get install -y qemu-system-x86 tesseract-ocr
+          command -v qemu-system-x86_64
+          command -v tesseract
+          tesseract --version
 
       - name: Boot ISO with virtual display and inspect desktop
         run: python3 scripts/ci-qemu-smoke.py
 
-      - name: Upload QEMU serial log
+      - name: Upload QEMU logs and screen capture
         if: always()
         uses: actions/upload-artifact@v4
         with:
