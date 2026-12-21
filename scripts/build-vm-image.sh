@@ -51,6 +51,7 @@ lb config \
   --ignore-system-defaults \
   --mode debian \
   --initramfs live-boot \
+  --initsystem systemd \
   --distribution trixie \
   --architectures amd64 \
   --linux-packages linux-image \
