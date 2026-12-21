@@ -1,0 +1,49 @@
+name: Build EL gaze ISO
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - 'image/live/**'
+      - 'scripts/build-vm-image.sh'
+      - 'apps/**'
+      - 'assets/**'
+      - 'services/**'
+      - 'docs/**'
+      - 'vendor/**'
+      - '.github/workflows/build-iso.yml'
+
+permissions:
+  contents: read
+
+env:
+  DEBIAN_FRONTEND: noninteractive
+
+jobs:
+  build:
+    name: Build Debian amd64 live ISO
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install Debian live-build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y live-build debian-archive-keyring
+
+      - name: Build ISO
+        run: ./scripts/build-vm-image.sh
+
+      - name: Publish ISO artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: el-gaze-amd64-unstable-iso
+          path: |
+            build/el-gaze-amd64-unstable.iso
+            build/el-gaze-amd64-unstable.iso.sha256
+          if-no-files-found: error
+          retention-days: 7
