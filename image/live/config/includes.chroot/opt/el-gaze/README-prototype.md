@@ -1,64 +1,87 @@
 # EL gaze
 
-**A focused desktop environment for thoughtful, everyday work.**
+**A personal computing environment shaped around focus, creativity, and control.**
 
-EL gaze brings a clean desktop shell, practical productivity tools, and privacy-conscious controls together in one cohesive experience.
+EL gaze is envisioned as a complete desktop platform: a calm, capable place to work, create, communicate, and explore ideas—with privacy and user choice at its foundation.
 
-## Overview
+## The vision
 
-The project is currently in early development. It includes a browser-based desktop shell and an experimental virtual-machine image recipe. It is not yet a complete operating system, production installer, or native desktop session.
+EL gaze will bring the everyday essentials of a computer into one considered experience. A responsive desktop, a flexible app library, and connected workflows will help people move naturally between focused work and creative exploration.
 
-## What’s included
+The platform will be designed to feel coherent from first startup through daily use. Its visual identity, system controls, apps, and assistant experiences will be made for EL gaze rather than assembled as disconnected parts.
 
-- Desktop shell with a Start panel, taskbar, system tray, and clock
-- Vertical app navigation and a searchable app shelf
-- On-device search across built-in app information and saved notes
-- EL Notepad, EL Word, and EL Excel starter tools
-- Wallpaper controls, calculator, and appearance settings
-- EL-branded startup, lock, sleep, and resume presentation states
-- Experimental x86-64 virtual-machine image configuration
+## What EL gaze will offer
 
-## What’s in development
+### A considered desktop
 
-EL PowerPoint, EL Assistant, advanced workspace management, native file operations, software installation, and deeper system integration are not yet complete. Planned and preview entries in the interface are not finished features.
+A customizable desktop will bring together a searchable Start experience, taskbar, system tray, notifications, quick settings, workspaces, and adaptable windows. Keyboard, pointer, touch, and accessibility features will be treated as first-class ways to use the system.
 
-## Run the desktop shell
+### Tools for everyday work
 
-From the repository root, start a local static server:
+The EL app family will grow around clear, useful workflows, including:
 
-```sh
-python3 -m http.server 8000
-```
+- **EL Notepad** for quick notes and plain text
+- **EL Word** for writing and document creation
+- **EL Excel** for calculations and data organization
+- **EL PowerPoint** for presentations and storytelling
+- **Files, Calendar, Settings, and other essentials** for managing daily work
 
-Open <http://localhost:8000/apps/shell/> in a modern browser.
+### An assistant on your terms
 
-The browser shell stores supported preferences and documents in browser storage on the current device. It does not provide unrestricted access to host files, run system commands, or connect to a live assistant service.
+**EL Assistant** will help people find information, work with EL apps, and complete supported tasks. Its permissions will be understandable and granular. Microphone, camera, screen access, connected services, and system actions will remain under the user’s control, with clear indicators and an easy way to stop or revoke access.
 
-## Development checks
+### A space to create and explore
 
-```sh
-python3 -m unittest discover -s tests -p 'test_*.py' -v
-node tests/test_search_core.cjs
-node tests/test_spreadsheet_core.cjs
-```
+Creative tools will support visual concepts, 3D exploration, and hologram-style presentations. Generated concepts will be clearly presented as creative material—not as tested, manufactured, or engineering-validated products.
+
+### Built-in research and verification apps
+
+EL gaze will include native apps for flight and public-audio data, wireless and map research, image matching and metadata inspection, media analysis, web archives, site privacy review, URL inspection, and defensive cloud monitoring. The apps will ship as part of EL gaze; network-backed information will require connectivity and clear, user-controlled data handling.
+
+### Privacy and trust built in
+
+EL gaze will aim to keep personal content on the device by default. Settings will explain what each capability can access, when it is active, and how to turn it off. Sensitive actions will require clear consent and appropriate confirmation.
+
+## Design principles
+
+- **Human-centered:** make common tasks clear, comfortable, and accessible.
+- **EL-first:** give the platform a consistent identity across desktop, apps, and services.
+- **Private by default:** minimize collection and make data handling easy to understand.
+- **User-directed:** keep permissions, automation, and system changes under informed user control.
+- **Creative and practical:** balance expressive ideas with dependable everyday tools.
+- **Transparent:** communicate capabilities and limitations plainly.
+
+## What works today
+
+**EL Assistant · Local Help** is now a working offline help experience in the shell. It answers a bounded set of questions about EL gaze apps, setup, terminal tools, and current capability status using a local knowledge table. It makes no network requests and cannot run commands or access devices. This is a first assistant capability, not a generative AI model, voice assistant, or connected-service integration.
+
+The current Debian live-image build also includes desktop and application-menu launchers for **EL Terminal** and **EL gaze Setup**, plus a native `el-gaze` command. For local model inference, install Ollama and download a supported model yourself. Launch EL gaze from its desktop launcher to use the Assistant window's opt-in local-model connection, or run `el-gaze assistant status`, `el-gaze assistant chat` for an interactive terminal conversation, or `el-gaze assistant ask "your question"`. The loopback-only shell bridge and terminal command send requests only to Ollama at `127.0.0.1:11434`; neither falls back to a cloud service. The default model name is `qwen3.5:2b`; select another downloaded model with `--model`. The assistant command cannot execute shell commands. The assistant window also offers opt-in browser voice input/output, with a consent prompt because speech services may process audio or text outside EL gaze. The runtime and model are not bundled or installed automatically.
+
+In EL Terminal, run `el-gaze setup` for an interactive review-and-install menu, or `el-gaze setup list` to see bundle contents and package status directly. Run `el-gaze doctor` for a read-only check of OS, architecture, memory, free disk, and baseline desktop packages. To install a reviewed bundle, run `el-gaze setup install security-basics` or `el-gaze setup install research-local`; the command shows the exact Debian packages, asks for confirmation, and invokes apt. Nothing is installed automatically. **EL Calendar** stores events locally in this browser and exports them as an ICS file; it has no cloud sync or reminder service. Settings can export/restore a versioned JSON backup of selected localStorage app data; the backup is unencrypted and excludes the IndexedDB Files vault. **EL Files · Local Vault** imports only files you explicitly choose into IndexedDB, then lets you download or remove those stored copies; it does not browse the whole disk or overwrite originals. **EL Word, EL Excel, and EL PowerPoint** can export basic DOCX, XLSX, and PPTX files using a local dependency-free OOXML writer; import, advanced formatting, rich media, and broad compatibility remain unimplemented and the generated PPTX still needs desktop-office validation. **EL PowerPoint · Text Deck** also exports a standalone HTML deck. The EL Research Suite includes local browser tools: **EL Metadata Inspector** reads common EXIF fields and can export a re-encoded copy without embedded metadata; **EL Image Forensics** reports file/image characteristics and a SHA-256 digest; **EL Image Match** compares two local images with a difference hash; and **EL Privacy Audit** checks a saved HTML file for external origins, remote scripts, forms, inline handlers, and a few tracking-host hints. Files stay in the browser and are not uploaded. **EL Archive Search** queries public Wayback captures only after explicit consent to send the entered URL to Internet Archive. **EL Map Query** searches public OpenStreetMap place data only after consent to send the query text to Nominatim and displays attribution; it does not render an interactive map. The results are limited technical indicators—not proof of identity, authenticity, edits, or origin. For terminal workflows, install the optional research bundle and run `el-gaze research metadata /path/to/image.jpg` to print ExifTool metadata as JSON. `--yes` is available only when the user deliberately supplies it on the install command.
+
+**EL Hologram Studio** is a working local concept viewer/exporter: it creates a four-panel animated hologram-style visual and downloads a standalone HTML concept. This is a screen simulation only; it cannot create a true free-space hologram, calibrate specialized hardware, or validate an engineering design.
+
+The image build recipe now bundles the two user-selected MIT-licensed upstream applications with explicit installation actions in **EL gaze Setup**: run `el-gaze setup list`, then `el-gaze setup install javis-os` or `el-gaze setup install jarvis-voice`. Javis OS installs to a per-user Python environment and a loopback-only, login-required systemd user service at `http://127.0.0.1:7777`; its upstream install-count ping is disabled and no model provider, CLI agent, or credentials are installed. Connect a provider yourself before using its AI workforce features, and review its tool permissions because configured agents may run tools as the logged-in user. Jarvis Desktop Assistant installs into a per-user environment, supports `el-gaze jarvis --text` and `el-gaze jarvis --lang fr`, and prompts for explicit consent before voice mode; upstream speech recognition sends microphone audio to Google's Web Speech service. Its power actions ask for confirmation. Both apps are bundled in the image recipe, but the image has not yet been rebuilt or boot-verified with them. Upstream snapshots and commit/license details are recorded in `docs/jarvis-source-review.md`.
+
+The initial defensive-security bundle installs common terminal commands (Nmap, WhatWeb, Nikto, SQLmap, Gobuster, ffuf, John, Hashcat, tcpdump, TShark, and Netcat). It is a useful starting terminal toolset, **not** a port of MasterPeon's full 30-tool application. It does not start scans or services. Use the tools only on systems you own or are explicitly authorized to test. The research bundle adds local media inspection prerequisites; it does not provide live network data providers. API credentials, connected accounts, and cloud services remain separate user-configured integrations.
+
+## Known limitations
+
+This is an early Debian live-image build, not yet a supported production installer or general-purpose release. The shell's visual Research Suite catalog is still a roadmap UI; it is not represented as working live research engines. The native setup command now lists reviewed optional bundles, including Javis OS and Jarvis Desktop Voice Assistant. Their install actions are implemented in the image recipe but still need Debian image build/boot and hardware verification. OpenUltron and MasterPeon have not been installed or integrated. Windows-only functions remain unavailable. No optional bundle is installed until the user explicitly runs the install command.
+
+## Building toward the vision
+
+EL gaze is being developed in stages. The live image provides a real Debian desktop foundation and an explicitly invoked native package setup utility. The longer path still includes a cohesive desktop, dependable apps, well-defined system services, accessible controls, and a reliable update and recovery experience. Features will be introduced as they are implemented, tested, and ready to use.
 
 ## Project structure
 
-- `apps/shell/` — desktop shell and browser-based app experiences
-- `assets/` — EL gaze visual assets
-- `docs/` — product, architecture, privacy, and development documentation
-- `image/` — experimental virtual-machine image configuration
-- `scripts/` — development and image-build utilities
-- `tests/` — shell, search, spreadsheet, and safety checks
+- `apps/` — EL gaze desktop and application experiences
+- `assets/` — visual identity and interface assets
+- `docs/` — product, architecture, privacy, and development plans
+- `image/` — platform image configuration
+- `scripts/` — development and build utilities
+- `tests/` — automated checks for the project
 
-## Product principles
+## Contributing
 
-- **EL-first:** use consistent EL gaze design and product language.
-- **Local-first:** keep user content on the device by default.
-- **Clear consent:** make sensitive capabilities opt-in, visible, and easy to stop.
-- **Safe by default:** constrain system actions and require clear confirmation for consequential changes.
-- **Honest status:** distinguish available features from previews and planned work.
-
-## Contributing and distribution
-
-Keep changes focused, tested, accessible, and consistent with EL gaze privacy and safety principles. Review the repository license and applicable dependency notices before redistribution.
+Help shape EL gaze through thoughtful design, implementation, testing, and documentation. Contributions should support accessibility, privacy, security, and a consistent experience across the platform.

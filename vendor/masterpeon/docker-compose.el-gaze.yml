@@ -1,0 +1,46 @@
+# EL gaze-local service profile. Run from vendor/masterpeon with an EL-generated env file.
+# Intentionally excludes upstream Caddy/public 80/443 ports and phone-specific mounts.
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: master
+      POSTGRES_PASSWORD: ${MP_POSTGRES_PASSWORD:?prepare MasterPeon credentials first}
+      POSTGRES_DB: masterpeon
+    volumes:
+      - el_gaze_masterpeon_db:/var/lib/postgresql/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U master -d masterpeon"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file:
+      - ${MASTERPEON_ENV_FILE:?set MASTERPEON_ENV_FILE to the private generated env file}
+    environment:
+      DATABASE_URL: postgresql://master:${MP_POSTGRES_PASSWORD:?prepare MasterPeon credentials first}@db:5432/masterpeon
+      SECRET_KEY: ${MP_SECRET_KEY:?prepare MasterPeon credentials first}
+      ADMIN_USERNAME: ${MP_ADMIN_USERNAME:?prepare MasterPeon credentials first}
+      ADMIN_PASSWORD: ${MP_ADMIN_PASSWORD:?prepare MasterPeon credentials first}
+      LLM_API_KEY: ""
+      MINIMAX_API_KEY: ""
+      BRAVE_API_KEY: ""
+      GITHUB_TOKEN: ""
+      EL_GAZE_ORIGIN: http://127.0.0.1:8765
+    ports:
+      - "127.0.0.1:7810:8000"
+    volumes:
+      - el_gaze_masterpeon_data:/app/data
+    restart: unless-stopped
+
+volumes:
+  el_gaze_masterpeon_db:
+  el_gaze_masterpeon_data:

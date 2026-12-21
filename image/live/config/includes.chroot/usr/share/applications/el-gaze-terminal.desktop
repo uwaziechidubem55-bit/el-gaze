@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=EL Terminal
+Comment=Open the EL gaze system terminal
+Exec=xfce4-terminal --disable-server
+Icon=utilities-terminal
+Terminal=false
+Type=Application
+Categories=System;TerminalEmulator;
+StartupNotify=true

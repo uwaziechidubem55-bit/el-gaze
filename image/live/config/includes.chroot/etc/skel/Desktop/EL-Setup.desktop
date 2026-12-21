@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=EL gaze Setup
+Comment=Review and install optional EL gaze tool bundles
+Exec=xfce4-terminal --disable-server --command="el-gaze setup"
+Icon=system-software-install
+Terminal=false
+Type=Application
+Categories=System;Settings;
+StartupNotify=true

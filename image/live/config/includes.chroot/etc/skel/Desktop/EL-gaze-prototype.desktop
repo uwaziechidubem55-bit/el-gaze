@@ -1,7 +1,7 @@
 [Desktop Entry]
 Name=EL gaze (Prototype)
 Comment=Open the EL gaze browser-shell prototype
-Exec=firefox-esr --new-window file:///opt/el-gaze/apps/shell/index.html
+Exec=/usr/local/bin/el-gaze-desktop
 Icon=applications-internet
 Terminal=false
 Type=Application

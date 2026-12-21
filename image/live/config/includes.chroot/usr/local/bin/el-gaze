@@ -1,0 +1,305 @@
+#!/usr/bin/env python3
+"""EL gaze native setup utility. Installs only named Debian packages on explicit request."""
+import argparse
+import os
+import shutil
+import subprocess
+import sys
+import json
+import urllib.error
+import urllib.request
+
+# The helper module is resolved relative to this executable in both the source tree and installed image.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from optional_apps import install_javis_os, install_jarvis_voice, run_jarvis, open_javis_os
+
+BUNDLES = {
+    "security-basics": {
+        "title": "EL Terminal · Defensive security basics",
+        "packages": ["nmap", "whatweb", "nikto", "sqlmap", "gobuster", "ffuf", "john", "hashcat", "tcpdump", "tshark", "netcat-openbsd"],
+        "note": "Tools are installed as ordinary terminal commands. Use only on systems you own or have explicit permission to test. This starter bundle does not reproduce MasterPeon's full 30-tool stack.",
+    },
+    "research-local": {
+        "title": "EL Research · Local media inspection",
+        "packages": ["libimage-exiftool-perl", "ffmpeg", "python3", "python3-venv", "python3-pip"],
+        "note": "Local media utilities. Network research providers and API credentials are separate opt-ins.",
+    },
+    "javis-os": {
+        "title": "Javis OS · AI workforce dashboard",
+        "packages": ["python3", "python3-venv", "python3-pip"],
+        "note": "Installs the reviewed self-hosted Javis application in a per-user virtual environment. Service binds to loopback, requires login, and install-count ping is disabled. Model/provider credentials and optional CLI engines are not installed; Javis can run privileged tools after a provider is configured, so review permissions before enabling tools.",
+    },
+    "jarvis-voice": {
+        "title": "Jarvis Desktop Voice Assistant",
+        "packages": ["python3", "python3-venv", "python3-pip", "python3-dev", "portaudio19-dev", "espeak-ng", "python3-tk", "scrot"],
+        "note": "Installs the reviewed English/French desktop assistant. Voice recognition sends microphone audio to Google's Web Speech service after an explicit EL gaze consent prompt. Text mode avoids microphone use. Shutdown/restart commands require upstream confirmation.",
+    },
+}
+
+
+def package_status(package):
+    result = subprocess.run(["dpkg-query", "-W", "-f=${Status}", package], text=True, capture_output=True)
+    return result.returncode == 0 and result.stdout.strip().endswith(" installed")
+
+
+def show_bundles():
+    for key, bundle in BUNDLES.items():
+        installed = [p for p in bundle["packages"] if package_status(p)]
+        print(f"\n{key} — {bundle['title']}\n{bundle['note']}")
+        print(f"Packages: {', '.join(bundle['packages'])}")
+        print(f"Installed: {', '.join(installed) if installed else 'none detected'}")
+
+
+def install(key, yes=False):
+    bundle = BUNDLES[key]
+    missing = [p for p in bundle["packages"] if not package_status(p)]
+    if not missing:
+        print(f"{bundle['title']}: system packages already installed.")
+        if key == "javis-os":
+            return install_javis_os()
+        if key == "jarvis-voice":
+            return install_jarvis_voice()
+        return 0
+    print(bundle["title"])
+    print(bundle["note"])
+    print("Will install: " + ", ".join(missing))
+    if not yes:
+        answer = input("Continue with apt installation? [y/N] ").strip().lower()
+        if answer != "y":
+            print("Cancelled; no packages changed.")
+            return 1
+    if os.geteuid() != 0:
+        sudo = shutil.which("sudo")
+        if not sudo:
+            print("Install sudo or run this command as root.", file=sys.stderr)
+            return 2
+        cmd = [sudo, "apt-get", "install", "--", *missing]
+    else:
+        cmd = ["apt-get", "install", "--", *missing]
+    code = subprocess.call(cmd)
+    if code:
+        return code
+    if key == "javis-os":
+        return install_javis_os()
+    if key == "jarvis-voice":
+        return install_jarvis_voice()
+    return 0
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def ollama_request(path, payload=None):
+    """Talk only to Ollama on loopback, with proxies and redirects disabled."""
+    if path not in ("/api/tags", "/api/generate", "/api/chat"): 
+        raise ValueError("Unsupported local assistant endpoint")
+    url = "http://127.0.0.1:11434" + path
+    data = None if payload is None else json.dumps(payload).encode("utf-8")
+    request = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"})
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+    with opener.open(request, timeout=180) as response:
+        return json.loads(response.read().decode("utf-8"))
+
+
+def assistant_status():
+    if not shutil.which("ollama"):
+        print("Local AI runtime: Ollama is not installed.")
+        print("No prompts are sent. Install the runtime and download a model before using assistant ask.")
+        return 1
+    try:
+        data = ollama_request("/api/tags")
+    except (OSError, urllib.error.URLError, TimeoutError) as error:
+        print("Ollama is installed but its local service is not responding.")
+        print(f"Details: {error}")
+        return 1
+    models = [model.get("name", "unknown") for model in data.get("models", [])]
+    print("Local AI runtime: ready")
+    print("Models: " + (", ".join(models) if models else "none downloaded"))
+    return 0 if models else 1
+
+
+def assistant_chat(model):
+    if not shutil.which("ollama"):
+        print("Ollama is not installed. Nothing was sent.", file=sys.stderr)
+        return 2
+    try:
+        ollama_request("/api/tags")
+    except (OSError, urllib.error.URLError, TimeoutError) as error:
+        print(f"Local Ollama service is not ready: {error}", file=sys.stderr)
+        return 2
+    messages = []
+    print(f"EL Assistant local chat · model {model}\nType /exit to leave. Prompts go only to local Ollama.")
+    while True:
+        try:
+            prompt = input("You> ").strip()
+        except (EOFError, KeyboardInterrupt):
+            print("\nChat ended.")
+            return 0
+        if prompt.lower() in ("/exit", "/quit"):
+            return 0
+        if not prompt:
+            continue
+        messages.append({"role": "user", "content": prompt})
+        try:
+            response = ollama_request("/api/chat", {"model": model, "messages": messages[-20:], "stream": False})
+            content = response.get("message", {}).get("content", "")
+            print("EL> " + (content or "[No response text]"))
+            messages.append({"role": "assistant", "content": content})
+            messages = messages[-20:]
+        except (OSError, urllib.error.URLError, TimeoutError, urllib.error.HTTPError) as error:
+            print(f"Local model request failed: {error}", file=sys.stderr)
+
+
+def assistant_ask(prompt, model):
+    if not prompt.strip():
+        print("Enter a non-empty prompt.", file=sys.stderr)
+        return 2
+    if not shutil.which("ollama"):
+        print("Ollama is not installed. Nothing was sent.", file=sys.stderr)
+        return 2
+    try:
+        data = ollama_request("/api/generate", {"model": model, "prompt": prompt, "stream": False})
+    except urllib.error.HTTPError as error:
+        print(f"Ollama rejected the request ({error.code}). Check that model '{model}' is downloaded.", file=sys.stderr)
+        return 2
+    except (OSError, urllib.error.URLError, TimeoutError) as error:
+        print(f"Could not reach the local Ollama service: {error}", file=sys.stderr)
+        return 2
+    print(data.get("response", ""))
+    return 0
+
+
+def system_doctor():
+    print("EL gaze System Check · read-only")
+    print("No network requests or system changes are made.")
+    try:
+        with open("/etc/os-release", encoding="utf-8") as source:
+            release = dict(line.strip().split("=", 1) for line in source if "=" in line)
+        distro = release.get("PRETTY_NAME", "unknown").strip('"')
+    except OSError:
+        distro = "unknown"
+    print(f"OS: {distro}")
+    print(f"Architecture: {os.uname().machine}")
+    try:
+        with open("/proc/meminfo", encoding="utf-8") as source:
+            mem_kb = next(int(line.split()[1]) for line in source if line.startswith("MemTotal:"))
+        print(f"Memory: {mem_kb // 1024} MiB")
+    except (OSError, StopIteration, ValueError):
+        print("Memory: unavailable")
+    try:
+        disk = shutil.disk_usage("/")
+        print(f"Root filesystem free: {disk.free // (1024 ** 3)} GiB")
+    except OSError:
+        print("Root filesystem free: unavailable")
+    expected = ["python3", "xfce4", "xfce4-terminal", "firefox-esr", "sudo"]
+    print("Base image packages:")
+    missing = []
+    for package in expected:
+        installed = package_status(package) if shutil.which("dpkg-query") else False
+        print(f"  {'OK' if installed else 'MISSING'}  {package}")
+        if not installed:
+            missing.append(package)
+    if missing:
+        print("Some baseline packages are missing. This may not be a complete EL gaze image.")
+        return 1
+    print("Base package check passed.")
+    return 0
+
+
+def inspect_metadata(path):
+    if not shutil.which("exiftool"):
+        print("ExifTool is not installed. Run: el-gaze setup install research-local", file=sys.stderr)
+        return 2
+    if not os.path.isfile(path):
+        print("Choose an existing regular file.", file=sys.stderr)
+        return 2
+    try:
+        result = subprocess.run(["exiftool", "-json", "-G1", "-s", "--", path], capture_output=True, text=True, timeout=30, check=False)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        print(f"Metadata inspection failed: {error}", file=sys.stderr)
+        return 2
+    if result.returncode:
+        print(result.stderr.strip() or "ExifTool could not inspect this file.", file=sys.stderr)
+        return result.returncode
+    try:
+        records = json.loads(result.stdout)
+    except json.JSONDecodeError:
+        print("ExifTool returned invalid metadata output.", file=sys.stderr)
+        return 2
+    print(json.dumps(records, indent=2, ensure_ascii=False))
+    return 0
+
+
+def interactive_setup():
+    keys = sorted(BUNDLES)
+    print("EL gaze Setup · optional tools")
+    print("Choose a bundle to review. Nothing installs until you select it and confirm.")
+    while True:
+        for index, key in enumerate(keys, 1):
+            print(f"  {index}. {key} — {BUNDLES[key]['title']}")
+        print("  0. Exit")
+        try:
+            choice = input("Selection: ").strip()
+        except (EOFError, KeyboardInterrupt):
+            print("\nSetup closed; no changes made.")
+            return 0
+        if choice == "0":
+            return 0
+        if not choice.isdigit() or not 1 <= int(choice) <= len(keys):
+            print("Choose one of the listed numbers.")
+            continue
+        install(keys[int(choice) - 1])
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="el-gaze", description="EL gaze setup, terminal tools, local assistant, and research")
+    sub = parser.add_subparsers(dest="command", required=True)
+    research = sub.add_parser("research", help="run local EL Research tools")
+    research_sub = research.add_subparsers(dest="research_action", required=True)
+    metadata = research_sub.add_parser("metadata", help="inspect local image/file metadata; no upload")
+    metadata.add_argument("file", help="path to the local file")
+    setup = sub.add_parser("setup", help="review/install opt-in capability bundles")
+    jarvis = sub.add_parser("jarvis", help="launch the installed Jarvis desktop assistant")
+    jarvis.add_argument("--lang", choices=("en", "fr"), default="en", help="assistant language")
+    jarvis.add_argument("--text", action="store_true", help="use keyboard input; no microphone")
+    sub.add_parser("javis", help="open the installed Javis OS dashboard")
+    sub.add_parser("doctor", help="read-only check of the EL gaze base image")
+    assistant = sub.add_parser("assistant", help="use a local Ollama model; prompts stay on this device")
+    assistant_sub = assistant.add_subparsers(dest="assistant_action", required=True)
+    assistant_sub.add_parser("status", help="check local runtime and downloaded models")
+    chat = assistant_sub.add_parser("chat", help="start an interactive local model conversation")
+    chat.add_argument("--model", default="qwen3.5:2b", help="downloaded local Ollama model name")
+    ask = assistant_sub.add_parser("ask", help="send a prompt to the local model only")
+    ask.add_argument("prompt", help="prompt text")
+    ask.add_argument("--model", default="qwen3.5:2b", help="downloaded local Ollama model name")
+    setup_sub = setup.add_subparsers(dest="action")
+    setup_sub.add_parser("list", help="show packages and installation state")
+    install_parser = setup_sub.add_parser("install", help="install one reviewed bundle")
+    install_parser.add_argument("bundle", choices=sorted(BUNDLES))
+    install_parser.add_argument("--yes", action="store_true", help="skip confirmation (still explicit command only)")
+    args = parser.parse_args()
+    if args.command == "research":
+        return inspect_metadata(args.file)
+    if args.command == "jarvis":
+        return run_jarvis(args.lang, args.text)
+    if args.command == "javis":
+        return open_javis_os()
+    if args.command == "doctor":
+        return system_doctor()
+    if args.command == "assistant":
+        if args.assistant_action == "status":
+            return assistant_status()
+        if args.assistant_action == "chat":
+            return assistant_chat(args.model)
+        return assistant_ask(args.prompt, args.model)
+    if args.action is None:
+        return interactive_setup()
+    if args.action == "list":
+        show_bundles()
+        return 0
+    return install(args.bundle, args.yes)
+
+if __name__ == "__main__":
+    raise SystemExit(main())

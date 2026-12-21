@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>.</title>
+<link rel="stylesheet" href="/static/css/admin_theme.css">
+</head>
+<body>
+<div id="login-view" class="auth-box">
+  <h1>ACCESS</h1>
+  <form id="admin-login">
+    <input id="auser" placeholder="Username" required>
+    <input id="apass" type="password" placeholder="Password" required>
+    <button class="btn-gold" type="submit">Enter</button>
+  </form>
+  <div id="aerr" class="err"></div>
+</div>
+
+<div id="panel" class="hidden">
+  <header class="topbar">
+    <div class="brand">MASTER PEON · COMMAND</div>
+    <button id="alogout" class="btn-gold">Exit</button>
+  </header>
+  <nav class="tabs">
+    <button class="tab-btn active" data-tab="t-stats">Dashboard</button>
+    <button class="tab-btn" data-tab="t-queue">Approvals</button>
+    <button class="tab-btn" data-tab="t-audit">Authorization audit</button>
+    <button class="tab-btn" data-tab="t-users">Users</button>
+    <button class="tab-btn" data-tab="t-policy">Policy</button>
+    <button class="tab-btn" data-tab="t-tools">Tools</button>
+  </nav>
+
+  <main>
+    <section id="t-stats" class="tabpane">
+      <div class="cards">
+        <div class="stat-card"><h3>Users</h3><p id="s-users">-</p></div>
+        <div class="stat-card"><h3>Pending</h3><p id="s-pending">-</p></div>
+      </div>
+    </section>
+
+    <section id="t-queue" class="tabpane hidden">
+      <h2>Approval Queue</h2><div id="q-list"></div>
+    </section>
+
+    <section id="t-audit" class="tabpane hidden">
+      <h2>Authorization audit (latest 100)</h2><div id="audit-list"></div>
+    </section>
+
+    <section id="t-users" class="tabpane hidden">
+      <h2>Users</h2><div id="u-list"></div>
+    </section>
+
+
+    <section id="t-policy" class="tabpane hidden">
+      <h2>Policy (one rule per line)</h2>
+      <textarea id="p-rules" rows="8" class="wide"></textarea><br>
+      <button id="p-enforce" class="btn-gold">Enforce Policy</button>
+    </section>
+
+    <section id="t-tools" class="tabpane hidden">
+      <h2>Direct Tool Console (runs immediately after scope confirmation)</h2>
+      <select id="t-tool"><option>nmap</option><option>nikto</option><option>sqlmap</option><option>hydra</option><option>john</option><option>hashcat</option><option>tcpdump</option><option>dirb</option><option>ffuf</option><option>whatweb</option><option>sublist3r</option><option>netcat</option><option>tshark</option><option>whois</option><option>medusa</option><option>crunch</option><option>rsf</option><option>burp</option><option>msf</option><option>netdiscover</option><option>linpeas</option><option>winpeas</option><option>pspy</option><option>chisel</option><option>ligolo</option><option>gobuster</option><option>nuclei</option><option>wpscan</option><option>masscan</option><option>hash-identifier</option></select>
+      <input id="t-args" placeholder="args separated by spaces, e.g. -sV 10.0.0.1">
+      <button class="btn-gold" onclick="runTool()">Run</button>
+      <pre id="t-out" class="out"></pre>
+    </section>
+
+  </main>
+</div>
+<script src="/static/js/auth.js"></script>
+<script src="/static/js/admin.js"></script>
+</body>
+</html>

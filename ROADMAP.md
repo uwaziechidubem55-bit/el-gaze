@@ -16,8 +16,10 @@ This roadmap describes product work for the EL gaze desktop environment. Status 
 - [x] Provide starter experiences for EL Notepad, EL Word, EL Excel, and Calculator.
 - [ ] Expand document and spreadsheet editing, file export, and recovery.
 - [ ] Build EL PowerPoint as a complete presentation tool.
-- [ ] Develop EL Assistant with local-first defaults and explicit, revocable permissions.
-- [ ] Add creative concept and hologram design tools with clear limits on generated output.
+- [x] Add EL Assistant's offline help and opt-in local Ollama chat (no cloud fallback; no command/device control). Upstream Jarvis projects have not been imported; further feature parity requires the exact project sources and compatibility/licensing review.
+- [ ] Build EL Research Suite as preinstalled apps for flight/public audio data, wireless and map research, image matching and metadata, media analysis, archives, website privacy review, URL inspection, and defensive cloud monitoring. Add provider adapters only with clear network, privacy, licensing, and authorization controls.
+- [x] Add EL Hologram Studio concept viewer/exporter (2D four-panel screen simulation only).
+- [ ] Add real-time 3D assets, hardware-specific hologram calibration, and validated device output; requires target hardware and specialist validation.
 - [ ] Build secure app installation, update, and removal flows.
 
 ## Platform

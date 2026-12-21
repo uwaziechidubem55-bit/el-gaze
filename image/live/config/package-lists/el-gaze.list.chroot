@@ -18,6 +18,7 @@ mousepad
 thunar
 thunar-volman
 udisks2
+policykit-1
 pipewire
 pipewire-pulse
 wireplumber
@@ -26,7 +27,6 @@ fonts-dejavu
 fonts-noto-core
 fonts-noto-color-emoji
 sudo
+python3
 ca-certificates
 
-polkitd
-pkexec

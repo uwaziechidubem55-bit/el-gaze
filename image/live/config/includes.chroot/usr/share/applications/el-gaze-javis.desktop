@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=Javis OS · AI Workforce
+Comment=Open the authenticated local Javis OS dashboard
+Exec=el-gaze javis
+Icon=applications-internet
+Terminal=false
+Type=Application
+Categories=Office;Utility;
+StartupNotify=true

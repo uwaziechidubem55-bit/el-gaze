@@ -1,0 +1,8 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const {createBackup,validateBackup,restoreBackup}=require('../apps/shell/local-backup.js');
+class Store{constructor(data={}){this.data={...data}}getItem(k){return Object.hasOwn(this.data,k)?this.data[k]:null}setItem(k,v){this.data[k]=String(v)}removeItem(k){delete this.data[k]}}
+test('backs up only EL gaze local app keys',()=>{const s=new Store({'elgaze.notes.v1':'note','other':'secret'});const b=JSON.parse(createBackup(s));assert.equal(b.data['elgaze.notes.v1'],'note');assert.equal(b.data.other,undefined)});
+test('validates versioned backup and rejects unexpected keys',()=>{assert.throws(()=>validateBackup('{"format":"nope"}'),/Unsupported/);assert.throws(()=>validateBackup(JSON.stringify({format:'el-gaze-local-backup',version:1,data:{'other':'x'}})),/unsupported/)});
+test('restores data and removes current app keys absent from backup',()=>{const s=new Store({'elgaze.notes.v1':'old','elgaze.writer.v1':'{}'});const data=JSON.stringify({format:'el-gaze-local-backup',version:1,data:{'elgaze.notes.v1':'new'}});restoreBackup(s,data);assert.equal(s.getItem('elgaze.notes.v1'),'new');assert.equal(s.getItem('elgaze.writer.v1'),null)});
+test('rolls back prior data if storage write fails',()=>{const s=new Store({'elgaze.notes.v1':'old'});const original=s.setItem.bind(s);s.setItem=(k,v)=>{if(k==='elgaze.writer.v1')throw new Error('quota');original(k,v)};const data=JSON.stringify({format:'el-gaze-local-backup',version:1,data:{'elgaze.notes.v1':'new','elgaze.writer.v1':'{}'}});assert.throws(()=>restoreBackup(s,data),/rolled back/);assert.equal(s.getItem('elgaze.notes.v1'),'old')});

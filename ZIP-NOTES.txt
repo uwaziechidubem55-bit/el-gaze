@@ -1,0 +1,3 @@
+EL gaze source snapshot
+
+This is a source archive, not a Git clone: it has no .git history or remote. It excludes credentials, local databases/logs, virtual environments, node_modules, build/cache outputs, and a bundled macOS Ollama runtime binary. The speaker-recognition runtime and model are installed separately by `el-gaze setup install speaker-recognition`. Review files before staging or pushing.

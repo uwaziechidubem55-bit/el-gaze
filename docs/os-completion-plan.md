@@ -1,24 +1,20 @@
-# EL gaze development plan
+# EL gaze completion plan
 
-## Desktop
+## Desktop and platform
 
-- Improve Start, taskbar, system tray, notifications, quick settings, window management, and responsive behavior.
-- Complete keyboard, touch, screen-reader, contrast, and reduced-motion reviews.
-- Refine startup, lock, sleep, resume, and recovery states.
+- Integrate shell controls with native desktop/session services; validate taskbar, notifications, quick settings, workspaces, window management, lock, suspend/resume, and accessibility on supported hardware.
+- Design and implement native permission mediation for files, camera, microphone, screen, accounts, and network services.
+- Implement secure updates, backup, rollback, diagnostics, and recovery with documented failure handling.
+- Define supported hardware, minimum requirements, and installation/recovery procedures.
 
-## Apps
+## Apps and integrations
 
-- Expand EL Notepad, EL Word, and EL Excel with robust save, export, and recovery behavior.
-- Build EL PowerPoint and clearly label it unavailable until it is complete.
-- Develop EL Assistant only after defining data handling, permission boundaries, and safe action routing.
-- Explore creative concept and hologram design tools, clearly presenting generated output as design material.
+- Expand local Files vault into safe native file management with explicit grants.
+- Extend Word, Excel, and PowerPoint imports, formatting, media, and desktop-office compatibility; validate exported OOXML in office suites.
+- Add opt-in model/runtime installation and voice/provider configuration with precise data disclosure.
+- Implement remaining Research modules only with reviewed providers, attribution, consent, limits, and lawful-use safeguards.
+- Review MasterPeon tool licenses, package sources, platform support, isolation, and authorization boundaries before adding tools beyond the current terminal starter set.
 
-## Platform
+## Validation and release gates
 
-- Define native services and a revocable permission system before enabling device or system access.
-- Validate the experimental image in disposable virtual machines.
-- Add integration, security, recovery, and release tests before publishing installation media.
-
-## Release gates
-
-A release candidate must have passing tests, documented limitations, reviewed licensing, a reproducible build, and a tested recovery procedure. Do not describe a planned capability as implemented.
+The current workspace tests source behavior but cannot replace a built-OS test. A release candidate requires a reproducible Debian image build, QEMU boot tests, update/recovery tests, accessibility review, package/licensing review, signed artifacts, and a documented security response process. Do not describe a planned or unverified capability as release-ready.

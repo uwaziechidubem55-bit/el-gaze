@@ -1,0 +1,10 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=OpenUltron Assistant
+Comment=Launch the optional OpenUltron local AI assistant
+Exec=el-gaze openultron
+Icon=applications-multimedia
+Terminal=true
+Categories=Utility;AudioVideo;
+StartupNotify=false

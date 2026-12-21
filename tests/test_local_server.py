@@ -1,0 +1,254 @@
+import importlib.util
+import json
+import pathlib
+import threading
+import urllib.error
+import urllib.parse
+import urllib.request
+import unittest
+from unittest.mock import patch
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+SERVER = ROOT / "services" / "local_server.py"
+spec = importlib.util.spec_from_file_location("el_gaze_local_server", SERVER)
+server_module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(server_module)
+
+
+class LocalServerTests(unittest.TestCase):
+    def setUp(self):
+        self.server = server_module.ThreadingHTTPServer(("127.0.0.1", 0), server_module.Handler)
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+        self.url = f"http://127.0.0.1:{self.server.server_port}"
+
+    def tearDown(self):
+        self.server.shutdown(); self.server.server_close(); self.thread.join(timeout=2)
+
+    def test_nominatim_adapter_returns_bounded_attributed_fields(self):
+        class Response:
+            def __enter__(self): return self
+            def __exit__(self, *args): return False
+            def read(self, limit): return b'[{"display_name":"Port Harcourt","lat":"4.8","lon":"7.0","type":"city","category":"place","osm_type":"relation","osm_id":"1"}]'
+        opener = unittest.mock.Mock(); opener.open.return_value = Response()
+        with patch.object(server_module, "_last_nominatim", 0.0), patch("urllib.request.build_opener", return_value=opener):
+            results = server_module.query_nominatim("Port Harcourt")
+        self.assertEqual(results[0]["latitude"], 4.8)
+        self.assertEqual(results[0]["longitude"], 7.0)
+        request=opener.open.call_args.args[0]
+        self.assertIn("nominatim.openstreetmap.org/search", request.full_url)
+        self.assertIn("EL-gaze", request.headers["User-agent"])
+
+    def test_overpass_ql_adapter_requires_json_readonly_and_applies_limits(self):
+        for query in ["node(around:1000,4.8,7.0); out;", "[out:json]; make foo; out;", "[out:json][timeout:60]; node(1); out;", "[out:json][timeout:20][timeout:60]; node(1); out;"]:
+            with self.subTest(query=query), self.assertRaises(ValueError):
+                server_module.query_overpass_ql(query)
+        class Response:
+            def __enter__(self): return self
+            def __exit__(self, *args): return False
+            def read(self, limit): return b'{"elements":[{"type":"node","id":1,"lat":4.8,"lon":7.0,"tags":{"name":"Library"}}]}'
+        opener=unittest.mock.Mock(); opener.open.return_value=Response()
+        query='[out:json]; node[amenity="library"](around:1000,4.8,7.0); out center 50;'
+        with patch("urllib.request.build_opener", return_value=opener):
+            result=server_module.query_overpass_ql(query)
+        self.assertEqual(result["results"][0]["name"], "Library")
+        request=opener.open.call_args.args[0]
+        self.assertIn("overpass-api.de/api/interpreter", request.full_url)
+        sent=request.data.decode()
+        self.assertIn("[timeout:25]", sent)
+        self.assertIn("[maxsize:10000000]", sent)
+
+    def test_overpass_ql_endpoint_requires_consent(self):
+        payload=json.dumps({"query":'[out:json]; node[amenity="library"]; out center 50;'}).encode()
+        headers={"Content-Type":"application/json", "Origin":server_module.ORIGIN, "Host":"127.0.0.1:8765"}
+        request=urllib.request.Request(self.url+"/api/research/overpass/ql",data=payload,headers=headers)
+        with self.assertRaises(urllib.error.HTTPError) as error:
+            urllib.request.urlopen(request,timeout=3)
+        self.assertEqual(error.exception.code,403)
+        headers["X-EL-Consent"]="user-confirmed"
+        request=urllib.request.Request(self.url+"/api/research/overpass/ql",data=payload,headers=headers)
+        with patch.object(server_module,"query_overpass_ql",return_value={"results":[],"provider":"Overpass API / OpenStreetMap"}) as query:
+            with urllib.request.urlopen(request,timeout=3) as response:
+                self.assertEqual(json.loads(response.read())["provider"],"Overpass API / OpenStreetMap")
+        query.assert_called_once_with('[out:json]; node[amenity="library"]; out center 50;')
+
+    def test_shodan_adapter_bounds_results_and_never_scans(self):
+        class Response:
+            def __enter__(self): return self
+            def __exit__(self, *args): return False
+            def read(self, limit): return b'{"total":1,"matches":[{"ip_str":"203.0.113.5","port":443,"transport":"tcp","org":"Example","hostnames":["example.net"],"product":"HTTPS","location":{"country_name":"Example"},"timestamp":"2026-12-20T00:00:00.000000"}]}'
+        opener = unittest.mock.Mock(); opener.open.return_value = Response()
+        with patch.object(server_module, "_last_shodan", 0.0), patch("urllib.request.build_opener", return_value=opener):
+            result = server_module.query_shodan("port:443", "a" * 32)
+        self.assertEqual(result["total"], 1)
+        self.assertEqual(result["matches"][0]["port"], 443)
+        self.assertIn("did not save", result["disclosure"])
+        request = opener.open.call_args.args[0]
+        self.assertIn("api.shodan.io/shodan/host/search", request.full_url)
+        self.assertIn("port%3A443", request.full_url)
+
+    def test_shodan_rejects_bad_query_and_key(self):
+        for query, key in [("", "a"*32), ("x"*129, "a"*32), ("port:22", "bad key")]:
+            with self.subTest(query=query, key=key), self.assertRaises(ValueError):
+                server_module.query_shodan(query, key)
+
+    def test_shodan_endpoint_requires_consent_and_discloses_provider(self):
+        payload = json.dumps({"query":"port:443", "apiKey":"a"*32}).encode()
+        headers = {"Content-Type":"application/json", "Origin":server_module.ORIGIN, "Host":"127.0.0.1:8765"}
+        req = urllib.request.Request(self.url + "/api/research/shodan", data=payload, headers=headers)
+        with self.assertRaises(urllib.error.HTTPError) as err:
+            urllib.request.urlopen(req, timeout=3)
+        self.assertEqual(err.exception.code, 403)
+        headers["X-EL-Consent"] = "user-confirmed"
+        req = urllib.request.Request(self.url + "/api/research/shodan", data=payload, headers=headers)
+        with patch.object(server_module, "query_shodan", return_value={"total":1,"matches":[],"provider":"Shodan","disclosure":"sent to api.shodan.io"}) as provider:
+            with urllib.request.urlopen(req, timeout=3) as response:
+                data = json.loads(response.read())
+        self.assertEqual(data["provider"], "Shodan")
+        self.assertEqual(provider.call_args.args, ("port:443", "a"*32))
+
+    def test_archive_target_validation_rejects_local_or_credentialed_urls(self):
+        for target in ["file:///etc/passwd", "http://localhost/private", "http://127.0.0.1/", "https://user:pass@example.com/", "http://intranet/"]:
+            with self.subTest(target=target), self.assertRaises(ValueError):
+                server_module.validate_archive_target(target)
+
+    def test_archive_snapshot_parser_uses_public_provider_response(self):
+        class Response:
+            def __enter__(self): return self
+            def __exit__(self, *args): return False
+            def read(self, limit): return b'[["timestamp","original","statuscode","digest"],["20200102030405","https://example.com/","200","abc"]]'
+        with patch("urllib.request.urlopen", return_value=Response()) as open_url:
+            snapshots = server_module.fetch_archive_snapshots("https://example.com")
+        self.assertEqual(snapshots[0]["timestamp"], "20200102030405")
+        self.assertIn("web.archive.org/web/20200102030405", snapshots[0]["url"])
+        self.assertIn("web.archive.org/cdx/search/cdx", open_url.call_args.args[0].full_url)
+
+    def test_archive_endpoint_requires_same_origin_and_explicit_public_url(self):
+        params = urllib.parse.urlencode({"url":"https://example.com/page"})
+        req = urllib.request.Request(self.url + "/api/research/archive?" + params, headers={"Origin":server_module.ORIGIN, "Host":"127.0.0.1:8765", "X-EL-Consent":"user-confirmed"})
+        with patch.object(server_module, "fetch_archive_snapshots", return_value=[{"timestamp":"20200102030405","url":"https://web.archive.org/web/20200102030405/https://example.com/page"}]) as fetch:
+            with urllib.request.urlopen(req, timeout=3) as response:
+                data = json.loads(response.read())
+        self.assertEqual(len(data["snapshots"]), 1)
+        self.assertIn("sent to web.archive.org", data["networkDisclosure"])
+        fetch.assert_called_once_with("https://example.com/page")
+
+    def test_map_endpoint_requires_consent_and_discloses_provider(self):
+        query = urllib.parse.urlencode({"query":"Port Harcourt"})
+        req = urllib.request.Request(self.url + "/api/research/map?" + query, headers={"Origin":server_module.ORIGIN, "Host":"127.0.0.1:8765", "X-EL-Consent":"user-confirmed"})
+        with patch.object(server_module, "query_nominatim", return_value=[{"name":"Port Harcourt","latitude":4.8,"longitude":7.0}]) as provider:
+            with urllib.request.urlopen(req, timeout=3) as response:
+                data=json.loads(response.read())
+        self.assertEqual(data["results"][0]["name"], "Port Harcourt")
+        self.assertIn("OpenStreetMap", data["attribution"])
+        provider.assert_called_once_with("Port Harcourt")
+
+    def test_voice_profile_routes_require_local_consent_and_never_proxy_audio(self):
+        wav=b"RIFF"+b"x"*96
+        headers={"Content-Type":"audio/wav", "Origin":server_module.ORIGIN, "Host":"127.0.0.1:8765"}
+        request=urllib.request.Request(self.url+"/api/voice/profile/enroll",data=wav,headers=headers)
+        with self.assertRaises(urllib.error.HTTPError) as error:
+            urllib.request.urlopen(request,timeout=3)
+        self.assertEqual(error.exception.code,403)
+        headers["X-EL-Consent"]="user-confirmed"
+        request=urllib.request.Request(self.url+"/api/voice/profile/enroll",data=wav,headers=headers)
+        with patch.object(server_module,"enroll_voice_profile",return_value={"enrolled":True,"embeddingDimensions":192,"rawAudioStored":False}) as enroll:
+            with urllib.request.urlopen(request,timeout=3) as response:
+                self.assertEqual(json.loads(response.read())["embeddingDimensions"],192)
+        enroll.assert_called_once_with(wav)
+
+    def test_javis_dashboard_launch_requires_local_consent(self):
+        payload=json.dumps({"confirmed":True}).encode()
+        headers={"Content-Type":"application/json", "Origin":server_module.ORIGIN, "Host":"127.0.0.1:8765"}
+        request=urllib.request.Request(self.url+"/api/apps/open-javis",data=payload,headers=headers)
+        with self.assertRaises(urllib.error.HTTPError) as error:
+            urllib.request.urlopen(request,timeout=3)
+        self.assertEqual(error.exception.code,403)
+        headers["X-EL-Consent"]="user-confirmed"
+        request=urllib.request.Request(self.url+"/api/apps/open-javis",data=payload,headers=headers)
+        with patch.object(server_module,"start_javis_dashboard",return_value={"started":True,"url":"http://127.0.0.1:7777"}) as start:
+            with urllib.request.urlopen(request,timeout=3) as response:
+                self.assertEqual(response.status,202)
+                self.assertEqual(json.loads(response.read())["url"],"http://127.0.0.1:7777")
+        start.assert_called_once_with()
+
+    def test_jarvis_voice_start_requires_explicit_local_consent(self):
+        payload = json.dumps({"language":"en", "textMode":False, "confirmed":True, "voiceConsent":True}).encode()
+        headers = {"Content-Type":"application/json", "Origin":server_module.ORIGIN, "Host":"127.0.0.1:8765"}
+        request = urllib.request.Request(self.url + "/api/apps/open-jarvis", data=payload, headers=headers)
+        with self.assertRaises(urllib.error.HTTPError) as error:
+            urllib.request.urlopen(request, timeout=3)
+        self.assertEqual(error.exception.code, 403)
+        headers["X-EL-Consent"] = "user-confirmed"
+        request = urllib.request.Request(self.url + "/api/apps/open-jarvis", data=payload, headers=headers)
+        with patch.object(server_module, "start_jarvis_terminal", return_value={"started":True,"mode":"voice","language":"en"}) as start:
+            with urllib.request.urlopen(request, timeout=3) as response:
+                self.assertEqual(response.status, 202)
+                self.assertEqual(json.loads(response.read())["mode"], "voice")
+        start.assert_called_once_with("en", False, True)
+
+    def test_masterpeon_status_and_start_require_local_same_origin_and_explicit_consent(self):
+        get = urllib.request.Request(self.url + "/api/apps/masterpeon/status", headers={"Origin":server_module.ORIGIN, "Host":"127.0.0.1:8765"})
+        with patch.object(server_module, "masterpeon_status", return_value={"prepared":False,"running":False,"message":"Run prepare."}):
+            with urllib.request.urlopen(get, timeout=3) as response:
+                self.assertFalse(json.loads(response.read())["prepared"])
+        payload = json.dumps({"confirmed":True}).encode()
+        headers = {"Content-Type":"application/json", "Origin":server_module.ORIGIN, "Host":"127.0.0.1:8765"}
+        request = urllib.request.Request(self.url + "/api/apps/masterpeon/start", data=payload, headers=headers)
+        with self.assertRaises(urllib.error.HTTPError) as error:
+            urllib.request.urlopen(request, timeout=3)
+        self.assertEqual(error.exception.code, 403)
+        headers["X-EL-Consent"]="user-confirmed"
+        request = urllib.request.Request(self.url + "/api/apps/masterpeon/start", data=payload, headers=headers)
+        with patch.object(server_module, "start_masterpeon", return_value={"started":True,"pid":42}) as start:
+            with urllib.request.urlopen(request, timeout=3) as response:
+                self.assertEqual(response.status, 202)
+                self.assertTrue(json.loads(response.read())["started"])
+        start.assert_called_once_with()
+
+    def test_installed_app_list_is_local_and_contains_game_entries(self):
+        apps = [{"id":"org.example.Game", "name":"Example Game", "categories":"Game;"}]
+        req = urllib.request.Request(self.url + "/api/apps/installed", headers={"Origin":server_module.ORIGIN, "Host":"127.0.0.1:8765"})
+        with patch.object(server_module, "list_installed_desktop_apps", return_value=apps):
+            with urllib.request.urlopen(req, timeout=3) as response:
+                data = json.loads(response.read())
+        self.assertEqual(data["apps"][0]["name"], "Example Game")
+        self.assertEqual(data["source"], "local desktop entries")
+
+    def test_app_launch_endpoint_uses_validated_local_app_id(self):
+        payload = json.dumps({"appId":"org.example.Game"}).encode()
+        req = urllib.request.Request(self.url + "/api/apps/launch", data=payload, headers={"Content-Type":"application/json", "Origin":server_module.ORIGIN, "Host":"127.0.0.1:8765"})
+        with patch.object(server_module, "launch_desktop_app") as launch:
+            with urllib.request.urlopen(req, timeout=3) as response:
+                data = json.loads(response.read())
+        self.assertEqual(data["launched"], "org.example.Game")
+        launch.assert_called_once_with("org.example.Game")
+
+    def test_serves_shell_assets_with_csp_and_no_store_api(self):
+        with urllib.request.urlopen(self.url + "/apps/shell/index.html", timeout=3) as response:
+            html = response.read().decode()
+            self.assertEqual(response.status, 200)
+            self.assertIn("EL gaze", html)
+            self.assertIn("Content-Security-Policy", response.headers)
+
+    def test_chat_rejects_untrusted_origin(self):
+        req = urllib.request.Request(self.url + "/api/assistant/chat", data=b'{"model":"test","messages":[{"role":"user","content":"hi"}]}', headers={"Content-Type":"application/json", "Origin":"https://attacker.example", "Host":"127.0.0.1:8765"})
+        with self.assertRaises(urllib.error.HTTPError) as err:
+            urllib.request.urlopen(req, timeout=3)
+        self.assertEqual(err.exception.code, 403)
+
+    def test_chat_forwards_only_validated_user_messages_to_local_model(self):
+        body = json.dumps({"model":"local-model", "messages":[{"role":"user", "content":"hello"}]}).encode()
+        req = urllib.request.Request(self.url + "/api/assistant/chat", data=body, headers={"Content-Type":"application/json", "Origin":server_module.ORIGIN, "Host":"127.0.0.1:8765"})
+        with patch.object(server_module, "ollama_chat", return_value="local answer") as chat:
+            with urllib.request.urlopen(req, timeout=3) as response:
+                data = json.loads(response.read())
+        self.assertEqual(data["reply"], "local answer")
+        forwarded = chat.call_args.args[0]
+        self.assertEqual(forwarded["model"], "local-model")
+        self.assertEqual(forwarded["messages"][0]["content"], "hello")
+        self.assertFalse(forwarded["stream"])
+
+
+if __name__ == "__main__":
+    unittest.main()
