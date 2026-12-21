@@ -18,7 +18,8 @@ mousepad
 thunar
 thunar-volman
 udisks2
-policykit-1
+polkitd
+pkexec
 pipewire
 pipewire-pulse
 wireplumber
