@@ -7,7 +7,7 @@ on:
       - main
     paths:
       - 'image/live/**'
-      - 'scripts/build-vm-image.sh'
+      - 'scripts/**'
       - 'apps/**'
       - 'assets/**'
       - 'services/**'
@@ -32,6 +32,13 @@ jobs:
 
       - name: Install Debian live-build tools
         run: |
+          for source in /etc/apt/sources.list.d/*; do
+            [ -f "$source" ] || continue
+            if grep -qF 'packages.microsoft.com' "$source"; then
+              echo "Removing unused Microsoft apt source: $source"
+              sudo rm -f -- "$source"
+            fi
+          done
           sudo apt-get update
           sudo apt-get install -y live-build debian-archive-keyring
 
