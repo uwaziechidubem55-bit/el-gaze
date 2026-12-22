@@ -44,7 +44,7 @@ rm -rf "$IMAGE_DIR/config/includes.chroot/opt/el-gaze/vendor"
 mkdir -p "$IMAGE_DIR/config/includes.chroot/opt/el-gaze/vendor"
 tar -C "$ROOT/vendor" --exclude='*/.git' --exclude='*/.venv' --exclude='*/node_modules' --exclude='*/__pycache__' --exclude='*/.pytest_cache' --exclude='*/build' --exclude='*/dist' -cf - . | tar -C "$IMAGE_DIR/config/includes.chroot/opt/el-gaze/vendor" -xf -
 
-# Install a delayed diagnostic timer into the live image.
+# Install delayed diagnostics, and keep their output concise enough to survive CI log tailing.
 DIAG_DIR="$IMAGE_DIR/config/includes.chroot/etc/systemd/system"
 mkdir -p "$DIAG_DIR/timers.target.wants"
 
@@ -54,7 +54,7 @@ Description=EL gaze QEMU graphical boot diagnostics
 
 [Service]
 Type=oneshot
-ExecStart=/bin/sh -c 'if [ ! -e /dev/ttyS0 ]; then exit 0; fi; { echo "=== EL GAZE GRAPHICS DIAGNOSTICS ==="; systemctl show lightdm -p LoadState -p ActiveState -p SubState -p Result -p ExecMainStatus; systemctl --no-pager --full status lightdm; echo "=== LIGHTDM JOURNAL ==="; journalctl -b -u lightdm --no-pager -n 100; echo "=== LOGIND SEAT ==="; loginctl show-seat seat0; echo "=== DISPLAY DEVICES ==="; ls -la /dev/dri /tmp/.X11-unix 2>&1; echo "=== XORG LOGS ==="; for f in /var/log/lightdm/* /var/log/Xorg.0.log /var/log/Xorg.0.old; do if [ -f "$f" ]; then echo "--- $f ---"; tail -n 80 "$f"; fi; done; echo "=== END EL GAZE GRAPHICS DIAGNOSTICS ==="; } > /dev/ttyS0 2>&1'
+ExecStart=/bin/sh -c 'if [ ! -e /dev/ttyS0 ]; then exit 0; fi; { echo "=== EL GAZE GRAPHICS DIAGNOSTICS ==="; date; echo "=== LIGHTDM STATE ==="; systemctl show lightdm -p LoadState -p ActiveState -p SubState -p Result -p ExecMainStatus; systemctl --no-pager --full status lightdm; echo "=== LIGHTDM JOURNAL ==="; journalctl -b -u lightdm --no-pager -n 80; echo "=== LOGIND SEAT ==="; loginctl show-seat seat0; echo "=== DISPLAY DEVICES ==="; ls -la /dev/dri /tmp/.X11-unix 2>&1; echo "=== SESSION PROCESSES ==="; ps -eo pid,ppid,stat,comm,args | grep -E "(lightdm|xfce|Xsession|Xorg|Xwayland)" | grep -v grep || true; echo "=== XSESSION ERRORS ==="; for f in /home/elgaze/.xsession-errors /var/lib/lightdm/.xsession-errors; do if [ -f "$f" ]; then echo "--- $f ---"; tail -n 60 "$f"; fi; done; echo "=== XORG ERROR SUMMARY ==="; for f in /var/log/lightdm/x-0.log /var/log/Xorg.0.log; do if [ -f "$f" ]; then echo "--- $f ---"; grep -E "\\(EE\\)|\\(WW\\)|Fatal|Server terminated|modeset\\(0\\): (Output|Virtual|Using|Connected|No|failed)|Log file|kmsro" "$f" | tail -n 60 || true; fi; done; echo "=== LIGHTDM LOG TAIL ==="; if [ -f /var/log/lightdm/lightdm.log ]; then tail -n 60 /var/log/lightdm/lightdm.log; fi; echo "=== END EL GAZE GRAPHICS DIAGNOSTICS ==="; } > /dev/ttyS0 2>&1'
 DIAG_SERVICE
 
 cat > "$DIAG_DIR/el-gaze-qemu-diagnostics.timer" <<'DIAG_TIMER'
@@ -62,7 +62,7 @@ cat > "$DIAG_DIR/el-gaze-qemu-diagnostics.timer" <<'DIAG_TIMER'
 Description=Delayed EL gaze QEMU graphical boot diagnostics
 
 [Timer]
-OnBootSec=90s
+OnBootSec=180s
 Unit=el-gaze-qemu-diagnostics.service
 
 [Install]
