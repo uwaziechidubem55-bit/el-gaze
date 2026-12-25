@@ -16,6 +16,12 @@ screen = Path("build/qemu-screen.ppm")
 ocr_file = Path("build/qemu-screen-ocr.txt")
 monitor_path = "/tmp/el-gaze-qemu-monitor.sock"
 
+# Allow OCR to recognize either "el-gaze" or "el gaze".
+el_gaze_screen_re = re.compile(
+    r"\bel[\s._-]*(?:gaze|terminal)\b|\bel[\s._-]*gaze[\s._-]*setup\b",
+    re.IGNORECASE,
+)
+
 if not iso.is_file() or iso.stat().st_size == 0:
     raise SystemExit(f"Missing or empty ISO: {iso}")
 
@@ -110,11 +116,16 @@ try:
         if "Reached target" in log and "Graphical Interface" in log:
             text = capture_and_ocr()
             print("PASS: Debian reached systemd's Graphical Interface target.")
-            if text and re.search(r"el\s*(gaze|terminal)|el\s*gaze\s*setup", text, re.I):
+            if text and el_gaze_screen_re.search(text):
                 print("PASS: EL gaze desktop text was recognized on screen.")
             raise SystemExit(0)
 
-        if monitor is not None and enter_count < 8 and time.monotonic() >= last_enter and "Linux version " not in log:
+        if (
+            monitor is not None
+            and enter_count < 8
+            and time.monotonic() >= last_enter
+            and "Linux version " not in log
+        ):
             try:
                 monitor.sendall(b"sendkey ret\n")
                 enter_count += 1
@@ -126,10 +137,14 @@ try:
         time.sleep(2)
 
     text = capture_and_ocr()
-    tail = serial_log.read_text(errors="replace")[-12000:] if serial_log.exists() else "(serial log empty)"
+    tail = (
+        serial_log.read_text(errors="replace")[-12000:]
+        if serial_log.exists()
+        else "(serial log empty)"
+    )
     print(tail, file=sys.stderr)
 
-    if re.search(r"el\s*(gaze|terminal)|el\s*gaze\s*setup", text, re.I):
+    if el_gaze_screen_re.search(text):
         print("PASS: EL gaze desktop text is visible; the serial graphical-target marker was absent.")
         raise SystemExit(0)
 
