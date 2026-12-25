@@ -32,7 +32,7 @@ cmd = [
     "-accel", "tcg",
     "-m", "4096",
     "-smp", "2",
-    "-vga", "std",
+    "-vga", "qxl",
     "-cdrom", str(iso.resolve()),
     "-boot", "d",
     "-display", "vnc=127.0.0.1:0",
