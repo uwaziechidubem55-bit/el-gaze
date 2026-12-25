@@ -2,24 +2,30 @@
 # Boot the live ISO in a disposable, headless QEMU VM and confirm LightDM starts.
 set -Eeuo pipefail
 
+ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 ISO="${1:-}"
-[[ -n "$ISO" && -s "$ISO" ]] || { echo "Usage: $0 path/to/el-gaze-amd64-unstable.iso" >&2; exit 2; }
+[[ -n "$ISO" ]] || { echo "Usage: $0 path/to/el-gaze-amd64-unstable.iso" >&2; exit 2; }
+[[ "$ISO" == /* ]] || ISO="$ROOT/$ISO"
+[[ -s "$ISO" ]] || { echo "ISO file is missing or empty: $ISO" >&2; exit 2; }
 command -v qemu-system-x86_64 >/dev/null || { echo 'qemu-system-x86_64 is required.' >&2; exit 2; }
 command -v timeout >/dev/null || { echo 'coreutils timeout is required.' >&2; exit 2; }
 
-ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 LOG="${EL_GAZE_QEMU_LOG:-$ROOT/build/qemu-boot-smoke.log}"
 BOOT_TIMEOUT="${EL_GAZE_QEMU_TIMEOUT:-360}"
 mkdir -p "$(dirname -- "$LOG")"
 
 CHECKSUM="${ISO}.sha256"
-if [[ -s "$CHECKSUM" ]]; then
-  (cd -- "$ROOT" && sha256sum --check --status "$CHECKSUM") || {
-    echo 'ISO SHA-256 verification failed.' >&2
-    exit 1
-  }
-else
-  echo "No checksum sidecar found next to $ISO; proceeding without checksum verification." >&2
+if [[ ! -s "$CHECKSUM" ]]; then
+  echo "Required ISO SHA-256 sidecar is missing: $CHECKSUM" >&2
+  exit 1
+fi
+# Compare digests, not the path embedded in sha256sum's sidecar. The ISO is
+# built inside /workspace in Docker but checked on the GitHub runner host.
+expected="$(awk 'NR == 1 {print $1; exit}' "$CHECKSUM")"
+actual="$(sha256sum "$ISO" | awk '{print $1}')"
+if [[ -z "$expected" || "$expected" != "$actual" ]]; then
+  echo 'ISO SHA-256 verification failed.' >&2
+  exit 1
 fi
 
 ACCEL=( -accel tcg,thread=multi )
