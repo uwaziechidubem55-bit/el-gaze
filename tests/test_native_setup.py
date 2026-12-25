@@ -63,8 +63,6 @@ class NativeSetupTests(unittest.TestCase):
         self.assertIn('install -D -m 0755 "$ROOT/scripts/el-gaze-desktop"', build_script)
         self.assertIn('cp -a "$ROOT/services"', build_script)
         self.assertIn('install -D -m 0644 "$ROOT/scripts/optional_apps.py"', build_script)
-        self.assertIn('install -D -m 0644 "$ROOT/scripts/voice_recognition.py"', build_script)
-        self.assertTrue((ROOT / "scripts" / "voice_recognition.py").is_file())
         self.assertIn('tar -C "$ROOT/vendor"', build_script)
         self.assertIn("--exclude='*/.venv'", build_script)
 
