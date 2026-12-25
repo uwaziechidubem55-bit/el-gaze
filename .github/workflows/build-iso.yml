@@ -52,20 +52,20 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
 
-      - name: Install Debian live-build tools
+      - name: Build ISO with Debian Trixie live-build
         run: |
-          for source in /etc/apt/sources.list.d/*; do
-            [ -f "$source" ] || continue
-            if grep -qF 'packages.microsoft.com' "$source"; then
-              echo "Removing unused Microsoft apt source: $source"
-              sudo rm -f -- "$source"
-            fi
-          done
-          sudo apt-get update
-          sudo apt-get install -y live-build debian-archive-keyring
-
-      - name: Build ISO
-        run: ./scripts/build-vm-image.sh
+          # Use Trixie's live-build with the Trixie installer packages.
+          sudo docker run --privileged --rm \
+            -e DEBIAN_FRONTEND=noninteractive \
+            -v "$GITHUB_WORKSPACE:/workspace" \
+            -w /workspace \
+            debian:trixie \
+            bash -euo pipefail -c '
+              apt-get update
+              apt-get install -y live-build debian-archive-keyring ca-certificates
+              lb --version
+              ./scripts/build-vm-image.sh
+            '
 
       - name: Publish ISO artifact
         uses: actions/upload-artifact@v4
