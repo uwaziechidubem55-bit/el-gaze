@@ -87,7 +87,7 @@ class ShellPrototypeSmokeTests(unittest.TestCase):
         self.assertIn('class="desktopCanvas"', self.html)
         self.assertNotIn('class="centerLogo"', self.html)
         self.assertIn("el-gaze-desktop-wallpaper.jpg", self.html)
-        self.assertIn('class="taskbar"', self.html)
+        self.assertIn('class="pulseDock"', self.html)
         self.assertIn('id="minimizeWindow"', self.html)
         self.assertIn('id="maximizeWindow"', self.html)
         self.assertIn('id="runningApps"', self.html)
@@ -176,6 +176,30 @@ class ShellPrototypeSmokeTests(unittest.TestCase):
         research_view = self.html.split("else if(id==='research'){", 1)[1].split("else if(id==='security')", 1)[0]
         self.assertNotIn('href=', research_view)
         self.assertNotIn('target="_blank"', research_view)
+
+    def test_el_gaze_home_uses_launcher_popovers_and_local_widgets(self):
+        for selector in (
+            'class="desktopUI"', 'class="pulseTopBar"', 'id="homeCommandInput"',
+            'id="btn-workspace"', 'id="btn-drop"', 'id="btn-scratchpad"',
+            'id="panel-workspace"', 'id="panel-drop"', 'id="panel-scratchpad"',
+            'id="toolsLauncherToggle"', 'id="workspaceToolsMenu"',
+            'id="homeScratchpad"', 'id="homeFocusToggle"', 'id="homeDropInput"',
+            'data-home-mode="deep"', 'data-home-mode="studio"', 'data-home-mode="lounge"',
+        ):
+            self.assertIn(selector, self.html)
+        self.assertIn('src="../../assets/el-gaze-symbol.png"', self.html)
+        self.assertIn("--cyan:#79eedb", self.html)
+        self.assertIn("elgaze.home-scratchpad.v1", self.html)
+        self.assertIn("ELGazeFiles.importFiles(chosen)", self.html)
+        self.assertIn("function togglePanel(id)", self.html)
+        self.assertIn("classList.add('is-open')", self.html)
+        self.assertIn(".drawer-launcher-row{display:none", self.html)
+        self.assertIn("workspaceToolsMenu", self.html)
+        self.assertIn("aria-controls=\"workspaceToolsMenu\"", self.html)
+        self.assertNotIn("data-home-view=", self.html)
+        self.assertNotIn("PulseOS", self.html)
+        live_copy = ROOT / "image/live/config/includes.chroot/opt/el-gaze/apps/shell/index.html"
+        self.assertEqual(live_copy.read_text(encoding="utf-8"), self.html)
 
     def test_inline_javascript_parses(self):
         node = shutil.which("node")
