@@ -10,13 +10,18 @@ SCRIPT = ROOT / "scripts" / "smoke-test-iso.sh"
 
 
 class IsoSmokeScriptTests(unittest.TestCase):
-    def run_with_mock_qemu(self, lightdm_active=True):
+    def run_with_mock_qemu(self, lightdm_active=True, checksum_valid=True):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             iso = root / "candidate.iso"
             iso.write_bytes(b"fake ISO payload")
+            digest = hashlib.sha256(iso.read_bytes()).hexdigest()
+            if not checksum_valid:
+                digest = "0" * 64
+            # Mirror the build container's /workspace path: this path is not
+            # present on the host runner, but the digest must still verify.
             (root / "candidate.iso.sha256").write_text(
-                f"{hashlib.sha256(iso.read_bytes()).hexdigest()}  {iso}\n",
+                f"{digest}  /workspace/build/candidate.iso\n",
                 encoding="utf-8",
             )
             bindir = root / "bin"
@@ -56,6 +61,11 @@ class IsoSmokeScriptTests(unittest.TestCase):
         result = self.run_with_mock_qemu(lightdm_active=False)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("LightDM did not report active", result.stderr)
+
+    def test_rejects_an_incorrect_checksum_before_starting_qemu(self):
+        result = self.run_with_mock_qemu(checksum_valid=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("ISO SHA-256 verification failed", result.stderr)
 
 
 if __name__ == "__main__":
