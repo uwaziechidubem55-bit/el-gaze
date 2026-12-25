@@ -1,6 +1,5 @@
 # Minimal desktop/live-image foundation; all packages come from Debian's signed repositories.
 # This is an early VM image baseline, not a finished OS or release image.
-
 linux-image-amd64
 live-boot
 live-config
@@ -9,8 +8,6 @@ systemd-sysv
 lightdm
 xfce4
 xfce4-terminal
-xserver-xorg
-xserver-xorg-video-vesa
 network-manager
 network-manager-gnome
 firefox-esr
@@ -21,8 +18,7 @@ mousepad
 thunar
 thunar-volman
 udisks2
-polkitd
-pkexec
+policykit-1
 pipewire
 pipewire-pulse
 wireplumber
@@ -33,3 +29,4 @@ fonts-noto-color-emoji
 sudo
 python3
 ca-certificates
+
