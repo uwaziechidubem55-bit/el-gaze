@@ -16,6 +16,8 @@ sys.path.insert(0, "/opt/el-gaze/scripts")
 from optional_apps import install_javis_os, install_jarvis_voice, run_jarvis, open_javis_os, install_openultron, run_openultron, install_speaker_recognition
 from desktop_apps import install_google_chrome, ensure_flathub_user_remote, search_flathub, install_flatpak_app, create_web_shortcut, launch_chrome
 from masterpeon_service import service_action
+from veracrypt_installer import install_veracrypt
+from ollama_runtime import install_ollama_runtime
 
 BUNDLES = {
     "speaker-recognition": {
@@ -37,6 +39,16 @@ BUNDLES = {
         "title": "Google Chrome Stable",
         "packages": ["google-chrome-stable"],
         "note": "Installs Chrome from Google's official signed APT repository. EL gaze verifies Google's published primary signing-key fingerprint and scopes that key to Google's repository. Requires an internet connection and administrator authentication.",
+    },
+    "ollama-runtime": {
+        "title": "Ollama · local model runtime",
+        "packages": [],
+        "note": "Downloads the official Ollama Linux installer script from its latest stable GitHub release and verifies it against the release asset's SHA-256 digest before running. It performs a system-level runtime/service install and may request administrator authentication. This step downloads no model and uses no AI provider API key; model weights are a separate opt-in local download.",
+    },
+    "veracrypt": {
+        "title": "VeraCrypt · encrypted containers and supported volumes",
+        "packages": [],
+        "note": "Downloads the official Debian 13 amd64 GUI package from the VeraCrypt GitHub release, verifies its detached PGP signature against the pinned official fingerprint, then asks the operating system for administrator authorization to install it. This is not full-disk encryption for the EL gaze system drive; use Debian Installer encrypted-LVM during installation for that path. Internet access and administrator authentication are required.",
     },
     "desktop-apps": {
         "title": "App Center · Flatpak desktop apps",
@@ -73,6 +85,12 @@ def show_bundles():
             runtime = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share")) / "el-gaze" / "speaker-recognition" / ".venv/bin/python"
             print(f"Installed: {'yes' if runtime.is_file() else 'not installed'}")
             continue
+        if key == "ollama-runtime":
+            print(f"Installed: {'yes' if shutil.which('ollama') else 'not installed'}")
+            continue
+        if key == "veracrypt":
+            print(f"Installed: {'yes' if shutil.which('veracrypt') else 'not installed'}")
+            continue
         if key == "openultron":
             data_home = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share")) / "el-gaze" / "openultron"
             installed = data_home / ".venv" / "bin" / "python"
@@ -86,6 +104,20 @@ def show_bundles():
 
 def install(key, yes=False):
     bundle = BUNDLES[key]
+    if key == "ollama-runtime":
+        print(bundle["title"])
+        print(bundle["note"])
+        if not yes and input("Download and verify the Ollama runtime installer, then install it on this system? [y/N] ").strip().lower() != "y":
+            print("Cancelled; no installer was downloaded or run.")
+            return 1
+        return install_ollama_runtime(yes=True)
+    if key == "veracrypt":
+        print(bundle["title"])
+        print(bundle["note"])
+        if not yes and input("Download, verify, and install VeraCrypt for this Debian 13 amd64 system? [y/N] ").strip().lower() != "y":
+            print("Cancelled; no download or installation performed.")
+            return 1
+        return install_veracrypt()
     if key == "speaker-recognition":
         print(bundle["title"])
         print(bundle["note"])
@@ -160,6 +192,51 @@ def ollama_request(path, payload=None):
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
     with opener.open(request, timeout=180) as response:
         return json.loads(response.read().decode("utf-8"))
+
+
+LOCAL_MODELS = {
+    "dolphin3:8b": {
+        "title": "Dolphin 3.0 Llama 3.1 8B",
+        "download": "about 4.9 GB",
+        "url": "https://ollama.com/library/dolphin3:8b",
+        "description": "Local general and coding model described by its publisher as steerable/uncensored. Llama 3.1 Community License applies; review it before use or redistribution.",
+    },
+}
+
+
+def assistant_install_model(model, yes=False):
+    item=LOCAL_MODELS.get(model)
+    if not item:
+        print("Model is not on EL gaze's reviewed local-model list.",file=sys.stderr)
+        return 2
+    if not shutil.which("ollama"):
+        print("Ollama is not installed. Install and start the local Ollama runtime first; EL gaze will not contact a hosted AI API.",file=sys.stderr)
+        return 2
+    try:
+        ollama_request("/api/tags")
+    except (OSError,urllib.error.URLError,TimeoutError) as error:
+        print(f"Local Ollama service is not ready: {error}. Start it, then retry.",file=sys.stderr)
+        return 2
+    print(item["title"]+" · "+item["download"])
+    print(item["description"])
+    print("Downloading model weights from the Ollama model registry to this device. No EL gaze or model-provider API key is used; allow network access and disk space.")
+    if not yes and input("Download this model now? [y/N] ").strip().lower()!="y":
+        print("Cancelled; no model was downloaded.")
+        return 1
+    return subprocess.call([shutil.which("ollama"),"pull",model])
+
+
+def assistant_remove_model(model, yes=False):
+    if model not in LOCAL_MODELS:
+        print("Model is not on EL gaze's reviewed local-model list.",file=sys.stderr)
+        return 2
+    if not shutil.which("ollama"):
+        print("Ollama is not installed.",file=sys.stderr)
+        return 2
+    if not yes and input(f"Remove {model} and reclaim its local disk space? [y/N] ").strip().lower()!="y":
+        print("Cancelled; model retained.")
+        return 1
+    return subprocess.call([shutil.which("ollama"),"rm",model])
 
 
 def assistant_status():
@@ -343,6 +420,12 @@ def main():
     assistant = sub.add_parser("assistant", help="use a local Ollama model; prompts stay on this device")
     assistant_sub = assistant.add_subparsers(dest="assistant_action", required=True)
     assistant_sub.add_parser("status", help="check local runtime and downloaded models")
+    pull_model = assistant_sub.add_parser("install-model", help="download a reviewed model to this device via local Ollama")
+    pull_model.add_argument("model", choices=sorted(LOCAL_MODELS))
+    pull_model.add_argument("--yes", action="store_true", help="skip confirmation (still an explicit command)")
+    remove_model = assistant_sub.add_parser("remove-model", help="remove a reviewed local model and free disk space")
+    remove_model.add_argument("model", choices=sorted(LOCAL_MODELS))
+    remove_model.add_argument("--yes", action="store_true", help="skip confirmation (still an explicit command)")
     chat = assistant_sub.add_parser("chat", help="start an interactive local model conversation")
     chat.add_argument("--model", default="qwen3.5:2b", help="downloaded local Ollama model name")
     ask = assistant_sub.add_parser("ask", help="send a prompt to the local model only")
@@ -409,6 +492,10 @@ def main():
             return assistant_status()
         if args.assistant_action == "chat":
             return assistant_chat(args.model)
+        if args.assistant_action == "install-model":
+            return assistant_install_model(args.model,args.yes)
+        if args.assistant_action == "remove-model":
+            return assistant_remove_model(args.model,args.yes)
         return assistant_ask(args.prompt, args.model)
     if args.action is None:
         return interactive_setup()

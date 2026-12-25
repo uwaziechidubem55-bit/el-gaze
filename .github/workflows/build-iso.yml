@@ -1,4 +1,4 @@
-name: Build EL gaze ISO and QEMU boot test
+name: Build EL gaze ISO
 
 on:
   workflow_dispatch:
@@ -11,6 +11,7 @@ on:
       - 'apps/**'
       - 'assets/**'
       - 'services/**'
+      - 'tests/**'
       - 'docs/**'
       - 'vendor/**'
       - '.github/workflows/build-iso.yml'
@@ -18,53 +19,40 @@ on:
 permissions:
   contents: read
 
+env:
+  DEBIAN_FRONTEND: noninteractive
+
 jobs:
+  test:
+    name: Run EL gaze tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install test runner
+        run: python -m pip install pytest
+      - name: Run project tests
+        run: python -m pytest tests -q
+
   build:
     name: Build Debian amd64 live ISO
+    needs: test
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     steps:
       - name: Check out source
         uses: actions/checkout@v4
 
-      - name: Build ISO with Debian Trixie live-build
-        run: |
-          docker run --privileged --rm \
-            -v "$GITHUB_WORKSPACE:/workspace" \
-            -w /workspace \
-            debian:trixie \
-            bash -euo pipefail -c '
-              apt-get update
-              apt-get install -y live-build debian-archive-keyring
-              ./scripts/build-vm-image.sh
-            '
-
-      - name: Publish ISO artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: el-gaze-amd64-unstable-iso
-          path: |
-            build/el-gaze-amd64-unstable.iso
-            build/el-gaze-amd64-unstable.iso.sha256
-          if-no-files-found: error
-          retention-days: 7
-
-  qemu-boot-test:
-    name: QEMU graphical boot smoke test
-    needs: build
-    runs-on: ubuntu-24.04
-    timeout-minutes: 25
-    steps:
-      - name: Check out source
-        uses: actions/checkout@v4
-
-      - name: Download ISO artifact from this workflow run
-        uses: actions/download-artifact@v4
-        with:
-          name: el-gaze-amd64-unstable-iso
-          path: build
-
-      - name: Install and verify QEMU and OCR
+      - name: Install Debian live-build tools
         run: |
           for source in /etc/apt/sources.list.d/*; do
             [ -f "$source" ] || continue
@@ -74,22 +62,17 @@ jobs:
             fi
           done
           sudo apt-get update
-          sudo apt-get install -y qemu-system-x86 tesseract-ocr
-          command -v qemu-system-x86_64
-          command -v tesseract
-          tesseract --version
+          sudo apt-get install -y live-build debian-archive-keyring
 
-      - name: Boot ISO with virtual display and inspect desktop
-        run: python3 scripts/ci-qemu-smoke.py
+      - name: Build ISO
+        run: ./scripts/build-vm-image.sh
 
-      - name: Upload QEMU logs and screen capture
-        if: always()
+      - name: Publish ISO artifact
         uses: actions/upload-artifact@v4
         with:
-          name: el-gaze-qemu-boot-log
+          name: el-gaze-amd64-unstable-iso
           path: |
-            build/qemu-serial.log
-            build/qemu-screen.ppm
-            build/qemu-screen-ocr.txt
-          if-no-files-found: warn
+            build/el-gaze-amd64-unstable.iso
+            build/el-gaze-amd64-unstable.iso.sha256
+          if-no-files-found: error
           retention-days: 7

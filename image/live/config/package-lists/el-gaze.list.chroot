@@ -10,6 +10,20 @@ xfce4
 xfce4-terminal
 network-manager
 network-manager-gnome
+# Desktop launcher for the included Debian Installer (selected in lb config).
+debian-installer-launcher
+# OS-level VPN and encrypted-volume foundations. NetworkManager plugins expose
+# VPN types through the desktop connection editor; cryptsetup supports LUKS.
+network-manager-openvpn-gnome
+network-manager-openconnect-gnome
+network-manager-strongswan
+network-manager-vpnc-gnome
+network-manager-l2tp-gnome
+wireguard
+cryptsetup
+cryptsetup-initramfs
+gnupg
+gnome-disk-utility
 firefox-esr
 libreoffice-writer
 libreoffice-calc
@@ -18,7 +32,8 @@ mousepad
 thunar
 thunar-volman
 udisks2
-policykit-1
+polkitd
+pkexec
 pipewire
 pipewire-pulse
 wireplumber
