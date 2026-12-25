@@ -50,6 +50,27 @@ class LocalAssistantCliTests(unittest.TestCase):
         self.assertEqual(mock.call_args_list[1].args[0], "/api/chat")
         self.assertEqual(mock.call_args_list[1].args[1]["messages"][0]["content"], "hello")
 
+    def test_model_install_is_allowlisted_explicit_and_local(self):
+        output=io.StringIO()
+        with patch("shutil.which",return_value="/usr/bin/ollama"),patch.dict(self.module["assistant_install_model"].__globals__,{"ollama_request":unittest.mock.Mock(return_value={"models":[]})}),patch("builtins.input",return_value="y"),patch("subprocess.call",return_value=0) as call,patch("sys.stdout",output):
+            code=self.module["assistant_install_model"]("dolphin3:8b")
+        self.assertEqual(code,0)
+        call.assert_called_once_with(["/usr/bin/ollama","pull","dolphin3:8b"])
+        self.assertIn("No EL gaze or model-provider API key is used",output.getvalue())
+
+    def test_model_install_rejects_unreviewed_model(self):
+        output=io.StringIO()
+        with patch("sys.stderr",output):
+            code=self.module["assistant_install_model"]("attacker/model:latest",yes=True)
+        self.assertEqual(code,2)
+        self.assertIn("reviewed local-model list",output.getvalue())
+
+    def test_model_remove_is_allowlisted_and_confirmed(self):
+        with patch("shutil.which",return_value="/usr/bin/ollama"),patch("builtins.input",return_value="y"),patch("subprocess.call",return_value=0) as call:
+            code=self.module["assistant_remove_model"]("dolphin3:8b")
+        self.assertEqual(code,0)
+        call.assert_called_once_with(["/usr/bin/ollama","rm","dolphin3:8b"])
+
     def test_empty_prompt_refused(self):
         output = io.StringIO()
         with patch("sys.stderr", output):

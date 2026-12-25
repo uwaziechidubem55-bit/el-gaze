@@ -2,6 +2,7 @@
 """Loopback-only EL gaze shell host and constrained local Ollama chat bridge."""
 import http.client
 import json
+import os
 import re
 import ipaddress
 import socket
@@ -24,6 +25,7 @@ from desktop_apps import search_flathub, install_flatpak_app, FLATPAK_ID_RE, lau
 from optional_apps import start_openultron, openultron_status, start_jarvis_terminal, start_javis_dashboard
 from masterpeon_service import service_status as masterpeon_status, start_background as start_masterpeon, stop_background as stop_masterpeon
 from voice_recognition import enroll as enroll_voice_profile, verify as verify_voice_profile, delete_profile as delete_voice_profile, profile_status as voice_profile_status
+from network_settings import configure_proxy, clear_proxy, proxy_status
 HOST = "127.0.0.1"
 PORT = 8765
 ORIGIN = f"http://{HOST}:{PORT}"
@@ -32,6 +34,57 @@ MODEL_RE = re.compile(r"^[A-Za-z0-9_.:-]{1,100}$")
 SHODAN_KEY_RE = re.compile(r"^[A-Za-z0-9]{16,128}$")
 _shodan_lock = threading.Lock()
 _last_shodan = 0.0
+_LOCAL_MODEL_IDS = {"dolphin3:8b"}
+_model_pull_lock = threading.Lock()
+_model_pull_process = None
+_model_pull_model = None
+_model_pull_log = None
+
+
+def start_local_model_pull(model):
+    global _model_pull_process, _model_pull_model, _model_pull_log
+    if model not in _LOCAL_MODEL_IDS:
+        raise ValueError("That model is not on EL gaze's reviewed local-model list.")
+    ollama = shutil.which("ollama")
+    if not ollama:
+        raise RuntimeError("Ollama is not installed. Set up the local Ollama runtime before downloading a model.")
+    installed = ollama_get_tags()
+    if installed is None:
+        raise RuntimeError("Ollama is installed but its local service is not running.")
+    if any(name == model or name == model + ":latest" for name in installed):
+        return {"started": False, "installed": True, "model": model}
+    with _model_pull_lock:
+        if _model_pull_process is not None and _model_pull_process.poll() is None:
+            if _model_pull_model == model:
+                return {"started": True, "alreadyRunning": True, "model": model}
+            raise RuntimeError("Another EL gaze model download is already running.")
+        log_dir = Path.home() / ".local" / "share" / "el-gaze" / "logs"
+        log_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+        try:
+            log_dir.chmod(0o700)
+        except OSError:
+            pass
+        log_path = log_dir / "local-model-pull.log"
+        with log_path.open("wb") as log:
+            os.chmod(log_path, 0o600)
+            process = subprocess.Popen([ollama, "pull", model], stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, start_new_session=(os.name != "nt"))
+        _model_pull_process, _model_pull_model, _model_pull_log = process, model, log_path
+        return {"started": True, "alreadyRunning": False, "model": model}
+
+
+def local_model_pull_status():
+    with _model_pull_lock:
+        process, model, log_path = _model_pull_process, _model_pull_model, _model_pull_log
+        if process is None:
+            return {"running": False, "state": "idle"}
+        code = process.poll()
+        try:
+            with log_path.open("rb") as log:
+                log.seek(max(0, log.seek(0, 2) - 4096))
+                output = log.read().decode("utf-8", errors="replace")[-2048:]
+        except OSError:
+            output = ""
+        return {"running": code is None, "state": "running" if code is None else ("complete" if code == 0 else "failed"), "model": model, "exitCode": code, "output": output}
 
 
 def ollama_get_tags():
@@ -492,6 +545,32 @@ class Handler(SimpleHTTPRequestHandler):
         self.wfile.write(encoded)
 
     def do_GET(self):
+        if self.path == "/api/assistant/models/pull-status":
+            if self.headers.get("Origin") != ORIGIN or self.headers.get("Host") != f"{HOST}:{PORT}":
+                return self._json(403, {"error": "Request origin rejected"})
+            return self._json(200, local_model_pull_status())
+        if self.path == "/api/system/proxy/status":
+            if self.headers.get("Origin") != ORIGIN or self.headers.get("Host") != f"{HOST}:{PORT}":
+                return self._json(403, {"error": "Request origin rejected"})
+            return self._json(200, proxy_status())
+        if self.path == "/api/system/network/status":
+            if self.headers.get("Origin") != ORIGIN or self.headers.get("Host") != f"{HOST}:{PORT}":
+                return self._json(403, {"error": "Request origin rejected"})
+            nmcli = shutil.which("nmcli")
+            if not nmcli:
+                return self._json(200, {"available": False, "error": "NetworkManager command-line tools are not installed."})
+            try:
+                result = subprocess.run([nmcli, "-t", "-f", "TYPE,DEVICE", "connection", "show", "--active"], capture_output=True, text=True, timeout=3, check=False)
+                if result.returncode != 0:
+                    return self._json(200, {"available": False, "error": "Could not read active NetworkManager connections."})
+                active = []
+                for line in result.stdout.splitlines()[:40]:
+                    fields = line.split(":", 1)
+                    if fields and fields[0].strip():
+                        active.append({"type": fields[0][:64], "device": fields[1][:64] if len(fields) > 1 else ""})
+                return self._json(200, {"available": True, "activeConnections": active, "manager": "NetworkManager"})
+            except (OSError, subprocess.TimeoutExpired):
+                return self._json(200, {"available": False, "error": "NetworkManager status check failed."})
         if self.path == "/api/voice/profile/status":
             if self.headers.get("Origin") != ORIGIN or self.headers.get("Host") != f"{HOST}:{PORT}":
                 return self._json(403, {"error": "Request origin rejected"})
@@ -571,11 +650,15 @@ class Handler(SimpleHTTPRequestHandler):
         super().do_GET()
 
     def do_POST(self):
-        if self.path not in ("/api/assistant/chat", "/api/research/shodan", "/api/research/wigle", "/api/research/urlscan/submit", "/api/research/urlscan/result", "/api/research/tineye", "/api/research/grayhat", "/api/research/overpass/ql", "/api/apps/flatpak/install", "/api/apps/open-chrome", "/api/apps/open-openultron", "/api/apps/launch", "/api/apps/masterpeon/start", "/api/apps/masterpeon/stop", "/api/apps/open-jarvis", "/api/apps/open-javis", "/api/voice/profile/enroll", "/api/voice/profile/verify", "/api/voice/profile/delete"): 
+        if self.path not in ("/api/assistant/chat", "/api/assistant/models/pull", "/api/system/proxy/configure", "/api/system/proxy/clear", "/api/research/shodan", "/api/research/wigle", "/api/research/urlscan/submit", "/api/research/urlscan/result", "/api/research/tineye", "/api/research/grayhat", "/api/research/overpass/ql", "/api/apps/flatpak/install", "/api/apps/open-chrome", "/api/apps/open-openultron", "/api/apps/launch", "/api/apps/masterpeon/start", "/api/apps/masterpeon/stop", "/api/apps/open-jarvis", "/api/apps/open-javis", "/api/voice/profile/enroll", "/api/voice/profile/verify", "/api/voice/profile/delete"): 
             return self._json(404, {"error": "Not found"})
         if self.headers.get("Origin") != ORIGIN or self.headers.get("Host") != f"{HOST}:{PORT}":
             return self._json(403, {"error": "Request origin rejected"})
-        if self.path in ("/api/apps/masterpeon/start", "/api/apps/masterpeon/stop", "/api/apps/open-jarvis", "/api/apps/open-javis", "/api/voice/profile/enroll", "/api/voice/profile/verify", "/api/voice/profile/delete") and self.headers.get("X-EL-Consent") != "user-confirmed":
+        if self.path == "/api/assistant/models/pull" and self.headers.get("X-EL-Consent") != "user-confirmed":
+            return self._json(403, {"error": "Confirm downloading the model to this device from the Ollama model registry."})
+        if self.path in ("/api/system/proxy/configure", "/api/system/proxy/clear") and self.headers.get("X-EL-Consent") != "user-confirmed":
+            return self._json(403, {"error": "Confirm saving a per-user proxy setting on this device."})
+        if self.path in ("/api/apps/masterpeon/start", "/api/apps/masterpeon/stop",  "/api/apps/open-jarvis", "/api/apps/open-javis", "/api/voice/profile/enroll", "/api/voice/profile/verify", "/api/voice/profile/delete") and self.headers.get("X-EL-Consent") != "user-confirmed":
             return self._json(403, {"error": "Confirm this local MasterPeon service action."})
         if self.path == "/api/research/overpass/ql" and self.headers.get("X-EL-Consent") != "user-confirmed":
             return self._json(403, {"error": "Confirm sending this Overpass QL query to the official Overpass API."})
@@ -606,8 +689,33 @@ class Handler(SimpleHTTPRequestHandler):
         except ValueError:
             return self._json(400, {"error": "Invalid content length"})
         voice_endpoint = self.path in ("/api/voice/profile/enroll", "/api/voice/profile/verify", "/api/voice/profile/delete")
+        proxy_endpoint = self.path in ("/api/system/proxy/configure", "/api/system/proxy/clear")
         if size < 1 or size > (2_000_000 if voice_endpoint else MAX_BODY):
             return self._json(413, {"error": "Request is empty or exceeds its local size limit"})
+        if self.path == "/api/assistant/models/pull":
+            try:
+                data=json.loads(self.rfile.read(size))
+                if not isinstance(data,dict):
+                    raise ValueError("Invalid model download request.")
+                result=start_local_model_pull(data.get("model"))
+                return self._json(202 if result.get("started") else 200,result)
+            except ValueError as exc:
+                return self._json(400,{"error":str(exc)})
+            except RuntimeError as exc:
+                return self._json(409,{"error":str(exc)})
+            except OSError as exc:
+                return self._json(500,{"error":f"Could not start the local model download: {exc}"})
+        if proxy_endpoint:
+            try:
+                data=json.loads(self.rfile.read(size))
+                if not isinstance(data,dict):
+                    raise ValueError("Invalid proxy settings request.")
+                result=clear_proxy() if self.path.endswith("/clear") else configure_proxy(data.get("httpProxy",""),data.get("httpsProxy",""),data.get("allProxy",""),data.get("noProxy",""))
+                return self._json(200,result)
+            except (ValueError,TypeError,json.JSONDecodeError) as exc:
+                return self._json(400,{"error":str(exc) or "Invalid proxy settings."})
+            except (OSError,RuntimeError) as exc:
+                return self._json(500,{"error":str(exc)})
         if voice_endpoint:
             payload = self.rfile.read(size)
             try:

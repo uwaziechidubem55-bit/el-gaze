@@ -1,6 +1,7 @@
 import importlib.util
 import json
 import pathlib
+import tempfile
 import threading
 import urllib.error
 import urllib.parse
@@ -24,6 +25,68 @@ class LocalServerTests(unittest.TestCase):
 
     def tearDown(self):
         self.server.shutdown(); self.server.server_close(); self.thread.join(timeout=2)
+
+    def test_local_model_pull_requires_consent_and_uses_reviewed_model(self):
+        payload=json.dumps({"model":"dolphin3:8b"}).encode()
+        headers={"Content-Type":"application/json","Origin":server_module.ORIGIN,"Host":"127.0.0.1:8765"}
+        req=urllib.request.Request(self.url+"/api/assistant/models/pull",data=payload,headers=headers)
+        with self.assertRaises(urllib.error.HTTPError) as error:
+            urllib.request.urlopen(req,timeout=3)
+        self.assertEqual(error.exception.code,403)
+        headers["X-EL-Consent"]="user-confirmed"
+        req=urllib.request.Request(self.url+"/api/assistant/models/pull",data=payload,headers=headers)
+        with patch.object(server_module,"start_local_model_pull",return_value={"started":True,"model":"dolphin3:8b"}) as start:
+            with urllib.request.urlopen(req,timeout=3) as response:
+                self.assertEqual(response.status,202)
+                self.assertEqual(json.loads(response.read())["model"],"dolphin3:8b")
+        start.assert_called_once_with("dolphin3:8b")
+
+    def test_local_model_pull_process_has_bounded_model_allowlist_and_status(self):
+        class Process:
+            def __init__(self): self.code=None
+            def poll(self): return self.code
+        process=Process()
+        with tempfile.TemporaryDirectory() as temp, patch.object(server_module.Path,"home",return_value=pathlib.Path(temp)),patch.object(server_module.shutil,"which",return_value="/usr/bin/ollama"),patch.object(server_module,"ollama_get_tags",return_value=[]),patch.object(server_module.subprocess,"Popen",return_value=process) as popen:
+            with self.assertRaises(ValueError): server_module.start_local_model_pull("unreviewed/model")
+            result=server_module.start_local_model_pull("dolphin3:8b")
+            self.assertTrue(result["started"])
+            self.assertEqual(popen.call_args.args[0],["/usr/bin/ollama","pull","dolphin3:8b"])
+            self.assertTrue(server_module.local_model_pull_status()["running"])
+            process.code=0
+            self.assertEqual(server_module.local_model_pull_status()["state"],"complete")
+        server_module._model_pull_process=None;server_module._model_pull_model=None;server_module._model_pull_log=None
+
+    def test_proxy_configuration_requires_consent_and_validates_inputs(self):
+        payload=json.dumps({"httpProxy":"http://proxy.example:8080"}).encode()
+        headers={"Content-Type":"application/json","Origin":server_module.ORIGIN,"Host":"127.0.0.1:8765"}
+        req=urllib.request.Request(self.url+"/api/system/proxy/configure",data=payload,headers=headers)
+        with self.assertRaises(urllib.error.HTTPError) as error:
+            urllib.request.urlopen(req,timeout=3)
+        self.assertEqual(error.exception.code,403)
+        headers["X-EL-Consent"]="user-confirmed"
+        req=urllib.request.Request(self.url+"/api/system/proxy/configure",data=payload,headers=headers)
+        with patch.object(server_module,"configure_proxy",return_value={"configured":True,"restartRequired":True}) as configure:
+            with urllib.request.urlopen(req,timeout=3) as response:
+                self.assertTrue(json.loads(response.read())["configured"])
+        configure.assert_called_once_with("http://proxy.example:8080","","","")
+
+    def test_network_status_is_loopback_only_and_redacts_connection_names(self):
+        headers={"Origin":server_module.ORIGIN,"Host":"127.0.0.1:8765"}
+        req=urllib.request.Request(self.url+"/api/system/network/status",headers=headers)
+        with patch.object(server_module.shutil,"which",return_value="/usr/bin/nmcli"), patch.object(server_module.subprocess,"run",return_value=unittest.mock.Mock(returncode=0,stdout="802-11-wireless:wlan0\nvpn:tun0\n",stderr="")) as run:
+            with urllib.request.urlopen(req,timeout=3) as response:
+                data=json.loads(response.read())
+        self.assertTrue(data["available"])
+        self.assertEqual(data["activeConnections"],[{"type":"802-11-wireless","device":"wlan0"},{"type":"vpn","device":"tun0"}])
+        self.assertNotIn("connection name",json.dumps(data))
+        run.assert_called_once()
+        self.assertEqual(run.call_args.args[0][1:], ["-t","-f","TYPE,DEVICE","connection","show","--active"])
+
+    def test_network_status_rejects_untrusted_origin(self):
+        req=urllib.request.Request(self.url+"/api/system/network/status",headers={"Origin":"https://attacker.example","Host":"127.0.0.1:8765"})
+        with self.assertRaises(urllib.error.HTTPError) as error:
+            urllib.request.urlopen(req,timeout=3)
+        self.assertEqual(error.exception.code,403)
 
     def test_nominatim_adapter_returns_bounded_attributed_fields(self):
         class Response:

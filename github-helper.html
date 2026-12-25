@@ -14,7 +14,7 @@
   <header class="hero">
     <div class="eyebrow">EL gaze · GitHub helper</div>
     <h1>Take your project<br>to <span>GitHub.</span></h1>
-    <p>This guide helps you publish the EL gaze starter yourself. It does not log in, ask for credentials, or send files anywhere. Choose the browser upload route or use Git commands locally.</p>
+    <p>This guide helps you publish the current EL gaze source snapshot yourself. It does not log in, ask for credentials, or send files anywhere. Recommended for the large source tree: use Termux with GitHub's browser-based device authorization (`gh auth login --web`), then run the Git commands below.</p>
     <span class="badge">No token required in this page</span>
   </header>
 
@@ -27,7 +27,7 @@
   <section class="card">
     <div class="tabs" role="tablist"><button class="tab active" data-tab="browser">Browser upload</button><button class="tab" data-tab="git">Git commands</button></div>
     <div class="pane active" id="browser">
-      <div class="step"><div class="num">1</div><div><h3>Download and extract the starter ZIP</h3><p>Download <strong>el-gaze-source-preview.zip</strong> from this chat and extract it on your device or build machine. Open the extracted <code>el-gaze</code> folder.</p></div></div>
+      <div class="step"><div class="num">1</div><div><h3>Download and extract the starter ZIP</h3><p>Download <strong>el-gaze-source-preview.zip</strong> from this chat and extract it on your device or build machine. This is the current project source snapshot (not a bootable ISO). Open the extracted <code>el-gaze</code> folder.</p></div></div>
       <div class="step"><div class="num">2</div><div><h3>Create your empty repository</h3><p>Use the button above. Give it the name <code>el-gaze</code> (or your preferred name), choose public or private, then create it without auto-generated files.</p></div></div>
       <div class="step"><div class="num">3</div><div><h3>Upload the project files</h3><p>In your new GitHub repo, choose <strong>Add file → Upload files</strong>. Upload the contents of the extracted <code>el-gaze</code> folder (including the <code>docs</code> and <code>scripts</code> folders), not the ZIP itself. If folder drag-and-drop does not preserve subfolders, create each folder in GitHub and upload its files into the matching path.</p></div></div>
       <div class="step"><div class="num">4</div><div><h3>Commit the upload</h3><p>At the bottom of the upload page, use a message such as <code>Prepare EL gaze project scaffold</code>, then click <strong>Commit changes</strong>.</p></div></div>
