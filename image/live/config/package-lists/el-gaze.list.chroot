@@ -45,3 +45,8 @@ sudo
 python3
 ca-certificates
 
+
+# Qt runtime for the native asset-monitor companion.
+libqt6widgets6
+libqt6network6
+qt6-qpa-plugins

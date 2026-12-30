@@ -2,6 +2,9 @@ name: Build EL gaze ISO
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches:
+      - main
   push:
     branches:
       - main
@@ -38,8 +41,16 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Install test runner
-        run: python -m pip install pytest
+      - name: Install test and native build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake build-essential qt6-base-dev
+          python -m pip install pytest
+      - name: Build and test native Qt monitor
+        run: |
+          cmake -S apps/native/asset-monitor -B build/native-monitor -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/native-monitor --parallel
+          ctest --test-dir build/native-monitor --output-on-failure
       - name: Run project tests
         run: python -m pytest tests -q
 
@@ -64,7 +75,7 @@ jobs:
             debian:trixie \
             bash -euo pipefail -c '
               apt-get update
-              apt-get install -y live-build debian-archive-keyring ca-certificates
+              apt-get install -y live-build debian-archive-keyring ca-certificates cmake build-essential qt6-base-dev pkg-config
               lb --version
               ./scripts/build-vm-image.sh
             '
