@@ -22,9 +22,40 @@ class QemuSmokeHarnessTests(unittest.TestCase):
         self.assertIn('-monitor "unix:$QEMU_MONITOR_SOCKET,server=on,wait=off"', smoke)
         self.assertIn("qemu-screen-dump.py", smoke)
         self.assertIn("screenshot_attempted", smoke)
+        self.assertIn('"sendkey ret"', smoke)
+        self.assertIn("qemu-monitor-command.py", smoke)
         self.assertIn("Upload QEMU boot diagnostics", workflow)
         self.assertIn("if: always()", workflow)
         self.assertIn("el-gaze-qemu-${{ github.run_id }}/*", workflow)
+
+    def test_monitor_command_sends_enter_to_boot_menu(self):
+        with tempfile.TemporaryDirectory() as temp:
+            sock_path = Path(temp) / "qemu.sock"
+            server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            server.bind(str(sock_path))
+            server.listen(1)
+            received = []
+
+            def fake_monitor():
+                conn, _ = server.accept()
+                with conn:
+                    conn.sendall(b"(qemu) ")
+                    received.append(conn.recv(4096).decode())
+                    conn.sendall(b"\\r\\n(qemu) ")
+                server.close()
+
+            worker = threading.Thread(target=fake_monitor, daemon=True)
+            worker.start()
+            result = subprocess.run(
+                ["python", str(ROOT / "scripts" / "qemu-monitor-command.py"), str(sock_path), "sendkey ret"],
+                text=True,
+                capture_output=True,
+                timeout=5,
+                check=False,
+            )
+            worker.join(timeout=2)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(received, ["sendkey ret\n"])
 
     def test_monitor_screendump_converts_ppm_to_png(self):
         with tempfile.TemporaryDirectory() as temp:

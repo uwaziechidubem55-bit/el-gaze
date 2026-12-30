@@ -76,6 +76,21 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
+# In headless QEMU the Debian ISO's GRUB menu has no keyboard and can wait
+# indefinitely for Enter. Let the menu appear, then select the default Live
+# system entry through QEMU's local monitor.
+for ((attempt = 0; attempt < 15; attempt++)); do
+  [[ -S "$QEMU_MONITOR_SOCKET" ]] && break
+  [[ -s "$QEMU_EXIT_FILE" ]] && break
+  sleep 1
+done
+if [[ -S "$QEMU_MONITOR_SOCKET" && ! -s "$QEMU_EXIT_FILE" ]]; then
+  sleep 5
+  if ! python3 "$ROOT/scripts/qemu-monitor-command.py" "$QEMU_MONITOR_SOCKET" "sendkey ret"; then
+    echo 'Warning: could not send Enter to the QEMU boot menu.' >&2
+  fi
+fi
+
 end=$((SECONDS + BOOT_TIMEOUT))
 screenshot_at=$((SECONDS + BOOT_TIMEOUT * 3 / 4))
 screenshot_attempted=0
