@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=EL gaze Asset Monitor (Native)
+Comment=Manage and check individually authorized assets
+Exec=/usr/local/bin/el-gaze-native-monitor-launcher
+Icon=network-server
+Terminal=false
+Type=Application
+Categories=System;Security;
+StartupNotify=true

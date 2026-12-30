@@ -1,0 +1,50 @@
+#!/bin/sh
+set -eu
+
+SERVICE='/opt/el-gaze/services/local_server.py'
+IPC='/opt/el-gaze/services/native_monitor_ipc.py'
+CHECK='import urllib.request; urllib.request.urlopen("http://127.0.0.1:8765/api/assistant/status", timeout=0.5)'
+
+RUNTIME="${XDG_RUNTIME_DIR:-$HOME/.local/share/el-gaze/run}"
+SOCKET="$RUNTIME/el-gaze-monitor.sock"
+
+if ! python3 -c "$CHECK" >/dev/null 2>&1; then
+  nohup python3 "$SERVICE" >/tmp/el-gaze-local-service.log 2>&1 </dev/null &
+fi
+
+native_ipc_ready() {
+  python3 - "$SOCKET" <<'PY'
+import socket
+import sys
+s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+try:
+    s.settimeout(1)
+    s.connect(sys.argv[1])
+except OSError:
+    raise SystemExit(1)
+finally:
+    s.close()
+PY
+}
+
+if ! native_ipc_ready >/dev/null 2>&1; then
+  nohup python3 "$IPC" >/tmp/el-gaze-native-ipc.log 2>&1 </dev/null &
+fi
+
+ready=0
+n=0
+while [ "$n" -lt 40 ]; do
+  if python3 -c "$CHECK" >/dev/null 2>&1 && native_ipc_ready >/dev/null 2>&1; then
+    ready=1
+    break
+  fi
+  n=$((n + 1))
+  sleep 0.2
+done
+
+if [ "$ready" -ne 1 ]; then
+  printf '%s\n' 'EL gaze local service did not start. Check /tmp/el-gaze-local-service.log and /tmp/el-gaze-native-ipc.log' >&2
+  exit 1
+fi
+
+exec /usr/local/bin/el-gaze-native-monitor "$@"

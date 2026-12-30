@@ -12,6 +12,10 @@ command -v dpkg >/dev/null || fail 'dpkg is required.'
 [[ -s /usr/share/keyrings/debian-archive-keyring.gpg ]] || fail 'Install debian-archive-keyring on the build host, then retry.'
 [[ "$(dpkg --print-architecture)" == amd64 ]] || fail 'This first reference image targets amd64; ARM64 is a later build target.'
 [[ -f "$IMAGE_DIR/config/package-lists/el-gaze.list.chroot" ]] || fail 'Image config is incomplete.'
+command -v cmake >/dev/null || fail 'Install cmake for the native Qt app.'
+command -v c++ >/dev/null || fail 'Install a C++ compiler for the native Qt app.'
+command -v pkg-config >/dev/null || fail 'Install pkg-config for the native Qt app.'
+pkg-config --exists Qt6Widgets Qt6Network || fail 'Install Qt 6 development packages.'
 
 if (( EUID != 0 )); then
   command -v sudo >/dev/null || fail 'Run as root or install sudo in the disposable build VM.'
@@ -34,6 +38,12 @@ rm -rf "$IMAGE_DIR/config/includes.chroot/opt/el-gaze/services"
 cp -a "$ROOT/services" "$IMAGE_DIR/config/includes.chroot/opt/el-gaze/services"
 install -D -m 0755 "$ROOT/scripts/el-gaze" "$IMAGE_DIR/config/includes.chroot/usr/local/bin/el-gaze"
 install -D -m 0755 "$ROOT/scripts/el-gaze-desktop" "$IMAGE_DIR/config/includes.chroot/usr/local/bin/el-gaze-desktop"
+install -D -m 0755 "$ROOT/scripts/el-gaze-native-monitor" "$IMAGE_DIR/config/includes.chroot/usr/local/bin/el-gaze-native-monitor-launcher"
+NATIVE_BUILD_DIR="$WORK_DIR/native-monitor-build"
+rm -rf "$NATIVE_BUILD_DIR"
+cmake -S "$ROOT/apps/native/asset-monitor" -B "$NATIVE_BUILD_DIR" -DCMAKE_BUILD_TYPE=Release
+cmake --build "$NATIVE_BUILD_DIR" --parallel
+DESTDIR="$IMAGE_DIR/config/includes.chroot" cmake --install "$NATIVE_BUILD_DIR" --prefix /usr/local --strip
 mkdir -p "$IMAGE_DIR/config/includes.chroot/opt/el-gaze/scripts"
 install -D -m 0644 "$ROOT/scripts/optional_apps.py" "$IMAGE_DIR/config/includes.chroot/opt/el-gaze/scripts/optional_apps.py"
 install -D -m 0644 "$ROOT/scripts/desktop_apps.py" "$IMAGE_DIR/config/includes.chroot/opt/el-gaze/scripts/desktop_apps.py"
