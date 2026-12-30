@@ -135,40 +135,40 @@ class LocalServerTests(unittest.TestCase):
                 self.assertEqual(json.loads(response.read())["provider"],"Overpass API / OpenStreetMap")
         query.assert_called_once_with('[out:json]; node[amenity="library"]; out center 50;')
 
-    def test_shodan_adapter_bounds_results_and_never_scans(self):
+    def test_censys_lookup_uses_bearer_token_and_never_scans(self):
         class Response:
             def __enter__(self): return self
             def __exit__(self, *args): return False
-            def read(self, limit): return b'{"total":1,"matches":[{"ip_str":"203.0.113.5","port":443,"transport":"tcp","org":"Example","hostnames":["example.net"],"product":"HTTPS","location":{"country_name":"Example"},"timestamp":"2026-12-20T00:00:00.000000"}]}'
+            def read(self, limit): return b'{"result":{"ip":"8.8.8.8","services":[{"port":443,"service_name":"HTTPS"}]}}'
         opener = unittest.mock.Mock(); opener.open.return_value = Response()
-        with patch.object(server_module, "_last_shodan", 0.0), patch("urllib.request.build_opener", return_value=opener):
-            result = server_module.query_shodan("port:443", "a" * 32)
-        self.assertEqual(result["total"], 1)
-        self.assertEqual(result["matches"][0]["port"], 443)
+        with patch.object(server_module, "_last_censys", 0.0), patch("urllib.request.build_opener", return_value=opener):
+            result = server_module.lookup_censys_host("8.8.8.8", "censys_test_token_123456")
+        self.assertEqual(result["ip"], "8.8.8.8")
+        self.assertEqual(result["record"]["services"][0]["port"], 443)
         self.assertIn("did not save", result["disclosure"])
         request = opener.open.call_args.args[0]
-        self.assertIn("api.shodan.io/shodan/host/search", request.full_url)
-        self.assertIn("port%3A443", request.full_url)
+        self.assertIn("api.platform.censys.io/v3/global/asset/host/8.8.8.8", request.full_url)
+        self.assertEqual(request.get_header("Authorization"), "Bearer censys_test_token_123456")
 
-    def test_shodan_rejects_bad_query_and_key(self):
-        for query, key in [("", "a"*32), ("x"*129, "a"*32), ("port:22", "bad key")]:
-            with self.subTest(query=query, key=key), self.assertRaises(ValueError):
-                server_module.query_shodan(query, key)
+    def test_censys_lookup_rejects_private_ip_and_bad_token(self):
+        for host, token in [("127.0.0.1", "censys_test_token_123456"), ("8.8.8.8", "bad token"), ("not-an-ip", "censys_test_token_123456")]:
+            with self.subTest(host=host, token=token), self.assertRaises(ValueError):
+                server_module.lookup_censys_host(host, token)
 
-    def test_shodan_endpoint_requires_consent_and_discloses_provider(self):
-        payload = json.dumps({"query":"port:443", "apiKey":"a"*32}).encode()
+    def test_censys_endpoint_requires_consent_and_discloses_provider(self):
+        payload = json.dumps({"host":"8.8.8.8", "personalAccessToken":"censys_test_token_123456"}).encode()
         headers = {"Content-Type":"application/json", "Origin":server_module.ORIGIN, "Host":"127.0.0.1:8765"}
-        req = urllib.request.Request(self.url + "/api/research/shodan", data=payload, headers=headers)
+        req = urllib.request.Request(self.url + "/api/research/censys", data=payload, headers=headers)
         with self.assertRaises(urllib.error.HTTPError) as err:
             urllib.request.urlopen(req, timeout=3)
         self.assertEqual(err.exception.code, 403)
         headers["X-EL-Consent"] = "user-confirmed"
-        req = urllib.request.Request(self.url + "/api/research/shodan", data=payload, headers=headers)
-        with patch.object(server_module, "query_shodan", return_value={"total":1,"matches":[],"provider":"Shodan","disclosure":"sent to api.shodan.io"}) as provider:
+        req = urllib.request.Request(self.url + "/api/research/censys", data=payload, headers=headers)
+        with patch.object(server_module, "lookup_censys_host", return_value={"ip":"8.8.8.8","record":{},"provider":"Censys","disclosure":"sent to api.platform.censys.io"}) as provider:
             with urllib.request.urlopen(req, timeout=3) as response:
                 data = json.loads(response.read())
-        self.assertEqual(data["provider"], "Shodan")
-        self.assertEqual(provider.call_args.args, ("port:443", "a"*32))
+        self.assertEqual(data["provider"], "Censys")
+        self.assertEqual(provider.call_args.args, ("8.8.8.8", "censys_test_token_123456"))
 
     def test_archive_target_validation_rejects_local_or_credentialed_urls(self):
         for target in ["file:///etc/passwd", "http://localhost/private", "http://127.0.0.1/", "https://user:pass@example.com/", "http://intranet/"]:

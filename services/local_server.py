@@ -31,9 +31,9 @@ PORT = 8765
 ORIGIN = f"http://{HOST}:{PORT}"
 MAX_BODY = 64 * 1024
 MODEL_RE = re.compile(r"^[A-Za-z0-9_.:-]{1,100}$")
-SHODAN_KEY_RE = re.compile(r"^[A-Za-z0-9]{16,128}$")
-_shodan_lock = threading.Lock()
-_last_shodan = 0.0
+CENSYS_PAT_RE = re.compile(r"^[!-~]{16,512}$")
+_censys_lock = threading.Lock()
+_last_censys = 0.0
 _LOCAL_MODEL_IDS = {"dolphin3:8b"}
 _model_pull_lock = threading.Lock()
 _model_pull_process = None
@@ -454,48 +454,57 @@ def query_wigle(latitude, longitude, radius_km, username, api_key):
     return {"results": results, "count": len(results), "provider": "WiGLE", "disclosure": "The search area and WiGLE username/API key were sent to api.wigle.net over HTTPS. EL gaze did not save the key."}
 
 
-def query_shodan(query, api_key):
-    """Search Shodan's indexed public host data; never initiate a scan."""
-    global _last_shodan
-    if not isinstance(query, str) or not 1 <= len(query.strip()) <= 128 or any(ord(c) < 32 for c in query):
-        raise ValueError("Enter a Shodan query from 1 to 128 characters.")
-    if not isinstance(api_key, str) or not SHODAN_KEY_RE.fullmatch(api_key):
-        raise ValueError("Enter a valid Shodan API key. The key is not saved by EL gaze.")
-    with _shodan_lock:
-        wait = 1.0 - (time.monotonic() - _last_shodan)
+def lookup_censys_host(host_id, personal_access_token):
+    """Look up one known public IP in Censys; never initiate a scan."""
+    global _last_censys
+    if not isinstance(host_id, str) or len(host_id) > 64:
+        raise ValueError("Enter a public IP address to look up.")
+    try:
+        address = ipaddress.ip_address(host_id.strip())
+    except ValueError as exc:
+        raise ValueError("Censys Free host lookup requires a valid IP address.") from exc
+    if not address.is_global:
+        raise ValueError("Only public IP addresses can be looked up in Censys.")
+    host_id = str(address)
+    if not isinstance(personal_access_token, str) or not CENSYS_PAT_RE.fullmatch(personal_access_token):
+        raise ValueError("Enter a valid Censys personal access token. EL gaze does not save it.")
+    with _censys_lock:
+        wait = 1.0 - (time.monotonic() - _last_censys)
         if wait > 0:
             time.sleep(wait)
-        params = urllib.parse.urlencode({"key": api_key, "query": query.strip()})
-        request = urllib.request.Request("https://api.shodan.io/shodan/host/search?" + params, headers={"User-Agent": "EL-gaze-shodan-search/1.0", "Accept": "application/json"})
+        path = urllib.parse.quote(host_id, safe=".:")
+        request = urllib.request.Request(
+            f"https://api.platform.censys.io/v3/global/asset/host/{path}",
+            headers={
+                "Authorization": "Bearer " + personal_access_token,
+                "Accept": "application/vnd.censys.api.v3.host.v1+json",
+                "User-Agent": "EL-gaze-censys-lookup/1.0",
+            },
+        )
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), DenyRedirects())
         try:
             with opener.open(request, timeout=20) as response:
                 payload = response.read(2 * 1024 * 1024 + 1)
-            _last_shodan = time.monotonic()
+            _last_censys = time.monotonic()
         except (OSError, urllib.error.URLError, TimeoutError, http.client.HTTPException) as exc:
-            raise RuntimeError("Shodan search failed. Check the connection, API key, or Shodan quota.") from exc
+            raise RuntimeError("Censys lookup failed. Check the token, host record, connection, or free-tier allowance.") from exc
     if len(payload) > 2 * 1024 * 1024:
-        raise RuntimeError("Shodan response exceeded the size limit.")
-    data = json.loads(payload.decode("utf-8"))
+        raise RuntimeError("Censys response exceeded the size limit.")
+    try:
+        data = json.loads(payload.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise RuntimeError("Censys returned invalid JSON.") from exc
     if not isinstance(data, dict):
-        raise RuntimeError("Shodan returned an invalid response.")
-    matches = []
-    for item in data.get("matches", [])[:50]:
-        if not isinstance(item, dict):
-            continue
-        location = item.get("location") if isinstance(item.get("location"), dict) else {}
-        matches.append({
-            "ip": str(item.get("ip_str", ""))[:64],
-            "port": int(item.get("port", 0)) if str(item.get("port", "0")).isdigit() else 0,
-            "transport": str(item.get("transport", ""))[:16],
-            "org": str(item.get("org", ""))[:160],
-            "isp": str(item.get("isp", ""))[:160],
-            "hostnames": [str(x)[:160] for x in item.get("hostnames", [])[:10] if isinstance(x, str)],
-            "product": str((item.get("product") or item.get("http", {}).get("title", "")) if isinstance(item.get("http", {}), dict) else item.get("product", ""))[:160],
-            "country": str(location.get("country_name", ""))[:100],
-            "lastSeen": str(item.get("timestamp", ""))[:40],
-        })
-    return {"total": max(0, int(data.get("total", len(matches)))), "matches": matches, "provider": "Shodan", "disclosure": "The query and API key were sent to api.shodan.io. EL gaze did not save the key."}
+        raise RuntimeError("Censys returned an invalid host record.")
+    record = data.get("result", data)
+    if not isinstance(record, dict):
+        raise RuntimeError("Censys returned an invalid host record.")
+    return {
+        "ip": host_id,
+        "record": record,
+        "provider": "Censys",
+        "disclosure": "The public IP and Censys personal access token were sent over HTTPS to api.platform.censys.io. EL gaze did not save the token. Censys Free usage quotas apply.",
+    }
 
 
 def ollama_chat(payload):
@@ -650,7 +659,7 @@ class Handler(SimpleHTTPRequestHandler):
         super().do_GET()
 
     def do_POST(self):
-        if self.path not in ("/api/assistant/chat", "/api/assistant/models/pull", "/api/system/proxy/configure", "/api/system/proxy/clear", "/api/research/shodan", "/api/research/wigle", "/api/research/urlscan/submit", "/api/research/urlscan/result", "/api/research/tineye", "/api/research/grayhat", "/api/research/overpass/ql", "/api/apps/flatpak/install", "/api/apps/open-chrome", "/api/apps/open-openultron", "/api/apps/launch", "/api/apps/masterpeon/start", "/api/apps/masterpeon/stop", "/api/apps/open-jarvis", "/api/apps/open-javis", "/api/voice/profile/enroll", "/api/voice/profile/verify", "/api/voice/profile/delete"): 
+        if self.path not in ("/api/assistant/chat", "/api/assistant/models/pull", "/api/system/proxy/configure", "/api/system/proxy/clear", "/api/research/censys", "/api/research/wigle", "/api/research/urlscan/submit", "/api/research/urlscan/result", "/api/research/tineye", "/api/research/grayhat", "/api/research/overpass/ql", "/api/apps/flatpak/install", "/api/apps/open-chrome", "/api/apps/open-openultron", "/api/apps/launch", "/api/apps/masterpeon/start", "/api/apps/masterpeon/stop", "/api/apps/open-jarvis", "/api/apps/open-javis", "/api/voice/profile/enroll", "/api/voice/profile/verify", "/api/voice/profile/delete"):
             return self._json(404, {"error": "Not found"})
         if self.headers.get("Origin") != ORIGIN or self.headers.get("Host") != f"{HOST}:{PORT}":
             return self._json(403, {"error": "Request origin rejected"})
@@ -662,8 +671,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json(403, {"error": "Confirm this local MasterPeon service action."})
         if self.path == "/api/research/overpass/ql" and self.headers.get("X-EL-Consent") != "user-confirmed":
             return self._json(403, {"error": "Confirm sending this Overpass QL query to the official Overpass API."})
-        if self.path == "/api/research/shodan" and self.headers.get("X-EL-Consent") != "user-confirmed":
-            return self._json(403, {"error": "Confirm that the query and API key will be sent to Shodan."})
+        if self.path == "/api/research/censys" and self.headers.get("X-EL-Consent") != "user-confirmed":
+            return self._json(403, {"error": "Confirm sending the IP address and Censys personal access token to Censys."})
         if self.path == "/api/research/wigle" and self.headers.get("X-EL-Consent") != "user-confirmed":
             return self._json(403, {"error": "Confirm that the search area and WiGLE credentials will be sent to WiGLE."})
         if self.path in ("/api/research/urlscan/submit", "/api/research/urlscan/result") and self.headers.get("X-EL-Consent") != "user-confirmed":
@@ -855,15 +864,15 @@ class Handler(SimpleHTTPRequestHandler):
                 return self._json(400, {"error": str(exc) or "Invalid WiGLE request"})
             except (RuntimeError, urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
                 return self._json(502, {"error": str(exc)})
-        if self.path == "/api/research/shodan":
+        if self.path == "/api/research/censys":
             try:
                 data = json.loads(self.rfile.read(size))
                 if not isinstance(data, dict):
                     raise ValueError
-                result = query_shodan(data.get("query"), data.get("apiKey"))
+                result = lookup_censys_host(data.get("host"), data.get("personalAccessToken"))
                 return self._json(200, result)
             except (ValueError, TypeError, json.JSONDecodeError) as exc:
-                return self._json(400, {"error": str(exc) or "Invalid Shodan search request"})
+                return self._json(400, {"error": str(exc) or "Invalid Censys host lookup"})
             except (RuntimeError, urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
                 return self._json(502, {"error": str(exc)})
         try:
