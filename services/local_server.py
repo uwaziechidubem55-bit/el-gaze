@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 """Loopback-only EL gaze shell host and constrained local Ollama chat bridge."""
 import http.client
+import ssl
+import os
+import tempfile
+import uuid
+from datetime import datetime, timezone
 import json
 import os
 import re
@@ -34,6 +39,12 @@ MODEL_RE = re.compile(r"^[A-Za-z0-9_.:-]{1,100}$")
 CENSYS_PAT_RE = re.compile(r"^[!-~]{16,512}$")
 _censys_lock = threading.Lock()
 _last_censys = 0.0
+ASSET_MONITOR_MAX_ASSETS = 25
+ASSET_MONITOR_MAX_PORTS = 8
+ASSET_MONITOR_TIMEOUT = 2.0
+ASSET_MONITOR_INTERVAL = 3600
+_asset_monitor_lock = threading.RLock()
+
 _LOCAL_MODEL_IDS = {"dolphin3:8b"}
 _model_pull_lock = threading.Lock()
 _model_pull_process = None
@@ -454,6 +465,246 @@ def query_wigle(latitude, longitude, radius_km, username, api_key):
     return {"results": results, "count": len(results), "provider": "WiGLE", "disclosure": "The search area and WiGLE username/API key were sent to api.wigle.net over HTTPS. EL gaze did not save the key."}
 
 
+def _asset_monitor_path():
+    return Path.home() / ".local" / "share" / "el-gaze" / "asset-monitor.json"
+
+
+def _normalize_monitor_target(value):
+    if not isinstance(value, str) or not 1 <= len(value.strip()) <= 253 or any(ord(ch) < 33 for ch in value):
+        raise ValueError("Enter one IP address or fully qualified domain name.")
+    value = value.strip()
+    try:
+        address = ipaddress.ip_address(value)
+    except ValueError:
+        try:
+            host = value.encode("idna").decode("ascii").lower().rstrip(".")
+        except UnicodeError as exc:
+            raise ValueError("Enter a valid IP address or domain name.") from exc
+        labels = host.split(".")
+        if len(labels) < 2 or any(not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label) for label in labels):
+            raise ValueError("Use a fully qualified domain name; single-label and local names are not accepted.")
+        if host == "localhost" or host.endswith((".localhost", ".local", ".internal", ".lan", ".home.arpa")):
+            raise ValueError("For LAN monitoring, enter the device's private IP address instead of a local hostname.")
+        return host
+    if address.is_loopback or address.is_link_local or address.is_multicast or address.is_reserved or address.is_unspecified:
+        raise ValueError("Loopback, link-local, multicast, reserved, and unspecified IPs are not allowed.")
+    private_v4 = tuple(ipaddress.ip_network(block) for block in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"))
+    private_v6 = ipaddress.ip_network("fc00::/7")
+    allowed_private = (address.version == 4 and any(address in block for block in private_v4)) or (address.version == 6 and address in private_v6)
+    if not address.is_global and not allowed_private:
+        raise ValueError("Only public IPs or RFC1918/ULA private LAN IPs can be monitored.")
+    return str(address)
+
+
+def _normalize_monitor_ports(ports):
+    if not isinstance(ports, list) or not 1 <= len(ports) <= ASSET_MONITOR_MAX_PORTS:
+        raise ValueError(f"Choose 1 to {ASSET_MONITOR_MAX_PORTS} individual ports; port ranges are not accepted.")
+    normalized = []
+    for port in ports:
+        if isinstance(port, bool) or not isinstance(port, int) or not 1 <= port <= 65535:
+            raise ValueError("Each port must be an integer from 1 to 65535.")
+        if port not in normalized:
+            normalized.append(port)
+    if len(normalized) > ASSET_MONITOR_MAX_PORTS:
+        raise ValueError(f"Choose at most {ASSET_MONITOR_MAX_PORTS} individual ports.")
+    return normalized
+
+
+def _load_asset_monitor():
+    path = _asset_monitor_path()
+    if not path.exists():
+        return []
+    if path.is_symlink() or path.stat().st_size > 512 * 1024:
+        raise RuntimeError("The local asset-monitor file is unsafe or exceeds its size limit.")
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        raise RuntimeError("Could not read the local asset-monitor file.") from exc
+    assets = data.get("assets") if isinstance(data, dict) else None
+    if not isinstance(assets, list) or len(assets) > ASSET_MONITOR_MAX_ASSETS:
+        raise RuntimeError("The local asset-monitor file has an invalid asset list.")
+    return assets
+
+
+def _save_asset_monitor(assets):
+    path = _asset_monitor_path()
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    try:
+        path.parent.chmod(0o700)
+    except OSError:
+        pass
+    temp_path = None
+    try:
+        with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=path.parent, prefix=".asset-monitor-", delete=False) as handle:
+            temp_path = Path(handle.name)
+            os.chmod(temp_path, 0o600)
+            json.dump({"version": 1, "assets": assets}, handle, ensure_ascii=True)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temp_path, path)
+        try:
+            path.chmod(0o600)
+        except OSError:
+            pass
+    except OSError as exc:
+        if temp_path:
+            try:
+                temp_path.unlink(missing_ok=True)
+            except OSError:
+                pass
+        raise RuntimeError("Could not save local asset-monitor data.") from exc
+
+
+def list_monitored_assets():
+    with _asset_monitor_lock:
+        return _load_asset_monitor()
+
+
+def add_monitored_asset(target, ports, authorized):
+    if authorized is not True:
+        raise ValueError("Confirm that you own or are authorized to monitor this exact asset.")
+    target = _normalize_monitor_target(target)
+    ports = _normalize_monitor_ports(ports)
+    with _asset_monitor_lock:
+        assets = _load_asset_monitor()
+        if len(assets) >= ASSET_MONITOR_MAX_ASSETS:
+            raise ValueError(f"EL gaze stores at most {ASSET_MONITOR_MAX_ASSETS} monitored assets.")
+        if any(item.get("target") == target for item in assets if isinstance(item, dict)):
+            raise ValueError("That asset is already in your local monitor list.")
+        asset = {"id": uuid.uuid4().hex, "target": target, "ports": ports, "createdAt": datetime.now(timezone.utc).isoformat(timespec="seconds"), "lastCheck": None}
+        assets.append(asset)
+        _save_asset_monitor(assets)
+        return asset
+
+
+def remove_monitored_asset(asset_id):
+    if not isinstance(asset_id, str) or not re.fullmatch(r"[a-f0-9]{32}", asset_id):
+        raise ValueError("Invalid monitored-asset ID.")
+    with _asset_monitor_lock:
+        assets = _load_asset_monitor()
+        remaining = [item for item in assets if isinstance(item, dict) and item.get("id") != asset_id]
+        if len(remaining) == len(assets):
+            raise ValueError("Monitored asset not found.")
+        _save_asset_monitor(remaining)
+        return {"removed": asset_id}
+
+
+def _resolve_monitor_target(target):
+    try:
+        address = ipaddress.ip_address(target)
+        return [str(address)]
+    except ValueError:
+        pass
+    try:
+        records = socket.getaddrinfo(target, None, type=socket.SOCK_STREAM)
+    except OSError as exc:
+        raise RuntimeError("The domain could not be resolved right now.") from exc
+    addresses = list(dict.fromkeys(record[4][0] for record in records))[:4]
+    if not addresses:
+        raise RuntimeError("The domain has no reachable address.")
+    for value in addresses:
+        address = ipaddress.ip_address(value)
+        if not address.is_global:
+            raise RuntimeError("The domain resolved to a private or non-public address; use a private IP directly for LAN monitoring.")
+    return addresses[:1]
+
+
+def _probe_monitored_port(host, address, port):
+    start = time.monotonic()
+    result = {"port": port, "state": "closed_or_unreachable", "latencyMs": None}
+    try:
+        raw = socket.create_connection((address, port), timeout=ASSET_MONITOR_TIMEOUT)
+    except (OSError, TimeoutError):
+        return result
+    result["state"] = "open"
+    result["latencyMs"] = round((time.monotonic() - start) * 1000)
+    if port not in (80, 443):
+        return result
+    stream = raw
+    try:
+        if port == 443:
+            context = ssl.create_default_context()
+            stream = context.wrap_socket(raw, server_hostname=host)
+            cert = stream.getpeercert()
+            not_after = cert.get("notAfter") if isinstance(cert, dict) else None
+            if not_after:
+                expiry = datetime.fromtimestamp(ssl.cert_time_to_seconds(not_after), timezone.utc)
+                result["certificateExpires"] = expiry.isoformat(timespec="seconds")
+                result["certificateDaysRemaining"] = (expiry.date() - datetime.now(timezone.utc).date()).days
+            result["tls"] = "valid"
+        stream.settimeout(ASSET_MONITOR_TIMEOUT)
+        host_header = host if not (":" in host and not host.startswith("[")) else f"[{host}]"
+        stream.sendall(f"HEAD / HTTP/1.0\r\nHost: {host_header}\r\nConnection: close\r\n\r\n".encode("ascii", errors="strict"))
+        line = stream.makefile("rb").readline(256).decode("ascii", errors="replace").strip()
+        match = re.match(r"^HTTP/\d(?:\.\d)?\s+(\d{3})\b", line)
+        if match:
+            result["httpStatus"] = int(match.group(1))
+    except ssl.SSLCertVerificationError:
+        result["tls"] = "certificate_untrusted"
+    except (ssl.SSLError, OSError, TimeoutError, UnicodeError, ValueError):
+        if port == 443:
+            result["tls"] = "failed"
+    finally:
+        try:
+            stream.close()
+        except OSError:
+            pass
+        if stream is not raw:
+            try:
+                raw.close()
+            except OSError:
+                pass
+    return result
+
+
+def check_monitored_asset(asset_id):
+    if not isinstance(asset_id, str) or not re.fullmatch(r"[a-f0-9]{32}", asset_id):
+        raise ValueError("Invalid monitored-asset ID.")
+    with _asset_monitor_lock:
+        assets = _load_asset_monitor()
+        index = next((i for i, item in enumerate(assets) if isinstance(item, dict) and item.get("id") == asset_id), None)
+        if index is None:
+            raise ValueError("Monitored asset not found.")
+        asset = dict(assets[index])
+    target = _normalize_monitor_target(asset.get("target"))
+    ports = _normalize_monitor_ports(asset.get("ports"))
+    try:
+        addresses = _resolve_monitor_target(target)
+        results = [_probe_monitored_port(target, addresses[0], port) for port in ports]
+        reachable = any(item["state"] == "open" for item in results)
+        checked = {"checkedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"), "status": "reachable" if reachable else "unreachable", "ports": results}
+    except RuntimeError as exc:
+        checked = {"checkedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"), "status": "error", "error": str(exc), "ports": []}
+    with _asset_monitor_lock:
+        assets = _load_asset_monitor()
+        for item in assets:
+            if isinstance(item, dict) and item.get("id") == asset_id:
+                item["lastCheck"] = checked
+                break
+        _save_asset_monitor(assets)
+    return {"id": asset_id, "target": target, "lastCheck": checked}
+
+
+def run_asset_monitor_cycle():
+    results = []
+    for asset in list_monitored_assets():
+        if isinstance(asset, dict) and isinstance(asset.get("id"), str):
+            try:
+                results.append(check_monitored_asset(asset["id"]))
+            except (ValueError, RuntimeError) as exc:
+                results.append({"id": asset["id"], "target": asset.get("target", ""), "error": str(exc)})
+    return results
+
+
+def _asset_monitor_scheduler():
+    while True:
+        time.sleep(ASSET_MONITOR_INTERVAL)
+        try:
+            run_asset_monitor_cycle()
+        except Exception as exc:
+            print("EL gaze asset-monitor cycle failed: " + type(exc).__name__)
+
+
 def lookup_censys_host(host_id, personal_access_token):
     """Look up one known public IP in Censys; never initiate a scan."""
     global _last_censys
@@ -656,10 +907,17 @@ class Handler(SimpleHTTPRequestHandler):
                 return self._json(400, {"error": str(exc)})
             except (OSError, urllib.error.URLError, TimeoutError, RuntimeError, json.JSONDecodeError) as exc:
                 return self._json(502, {"error": f"Internet Archive request failed: {exc}"})
+        if self.path == "/api/monitor/assets":
+            if self.headers.get("Origin") != ORIGIN or self.headers.get("Host") != f"{HOST}:{PORT}":
+                return self._json(403, {"error": "Request origin rejected"})
+            try:
+                return self._json(200, {"assets": list_monitored_assets(), "intervalSeconds": ASSET_MONITOR_INTERVAL, "storage": "local-user-only"})
+            except RuntimeError as exc:
+                return self._json(500, {"error": str(exc)})
         super().do_GET()
 
     def do_POST(self):
-        if self.path not in ("/api/assistant/chat", "/api/assistant/models/pull", "/api/system/proxy/configure", "/api/system/proxy/clear", "/api/research/censys", "/api/research/wigle", "/api/research/urlscan/submit", "/api/research/urlscan/result", "/api/research/tineye", "/api/research/grayhat", "/api/research/overpass/ql", "/api/apps/flatpak/install", "/api/apps/open-chrome", "/api/apps/open-openultron", "/api/apps/launch", "/api/apps/masterpeon/start", "/api/apps/masterpeon/stop", "/api/apps/open-jarvis", "/api/apps/open-javis", "/api/voice/profile/enroll", "/api/voice/profile/verify", "/api/voice/profile/delete"):
+        if self.path not in ("/api/assistant/chat", "/api/assistant/models/pull", "/api/system/proxy/configure", "/api/system/proxy/clear", "/api/research/censys", "/api/monitor/assets/add", "/api/monitor/assets/remove", "/api/monitor/assets/check", "/api/monitor/assets/check-all", "/api/research/wigle", "/api/research/urlscan/submit", "/api/research/urlscan/result", "/api/research/tineye", "/api/research/grayhat", "/api/research/overpass/ql", "/api/apps/flatpak/install", "/api/apps/open-chrome", "/api/apps/open-openultron", "/api/apps/launch", "/api/apps/masterpeon/start", "/api/apps/masterpeon/stop", "/api/apps/open-jarvis", "/api/apps/open-javis", "/api/voice/profile/enroll", "/api/voice/profile/verify", "/api/voice/profile/delete"):
             return self._json(404, {"error": "Not found"})
         if self.headers.get("Origin") != ORIGIN or self.headers.get("Host") != f"{HOST}:{PORT}":
             return self._json(403, {"error": "Request origin rejected"})
@@ -673,6 +931,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json(403, {"error": "Confirm sending this Overpass QL query to the official Overpass API."})
         if self.path == "/api/research/censys" and self.headers.get("X-EL-Consent") != "user-confirmed":
             return self._json(403, {"error": "Confirm sending the IP address and Censys personal access token to Censys."})
+        if self.path.startswith("/api/monitor/assets/") and self.headers.get("X-EL-Consent") != "user-confirmed":
+            return self._json(403, {"error": "Confirm this local authorized-asset monitor action."})
         if self.path == "/api/research/wigle" and self.headers.get("X-EL-Consent") != "user-confirmed":
             return self._json(403, {"error": "Confirm that the search area and WiGLE credentials will be sent to WiGLE."})
         if self.path in ("/api/research/urlscan/submit", "/api/research/urlscan/result") and self.headers.get("X-EL-Consent") != "user-confirmed":
@@ -864,6 +1124,25 @@ class Handler(SimpleHTTPRequestHandler):
                 return self._json(400, {"error": str(exc) or "Invalid WiGLE request"})
             except (RuntimeError, urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
                 return self._json(502, {"error": str(exc)})
+        if self.path.startswith("/api/monitor/assets/"):
+            try:
+                data = json.loads(self.rfile.read(size))
+                if not isinstance(data, dict):
+                    raise ValueError("Invalid asset-monitor request.")
+                if self.path == "/api/monitor/assets/add":
+                    asset = add_monitored_asset(data.get("target"), data.get("ports"), data.get("authorized"))
+                    return self._json(201, {"asset": asset})
+                if self.path == "/api/monitor/assets/remove":
+                    return self._json(200, remove_monitored_asset(data.get("assetId")))
+                if self.path == "/api/monitor/assets/check":
+                    return self._json(200, check_monitored_asset(data.get("assetId")))
+                if self.path == "/api/monitor/assets/check-all":
+                    return self._json(200, {"results": run_asset_monitor_cycle()})
+                return self._json(404, {"error": "Not found"})
+            except (ValueError, TypeError, json.JSONDecodeError) as exc:
+                return self._json(400, {"error": str(exc) or "Invalid asset-monitor request"})
+            except (RuntimeError, OSError, TimeoutError) as exc:
+                return self._json(502, {"error": str(exc)})
         if self.path == "/api/research/censys":
             try:
                 data = json.loads(self.rfile.read(size))
@@ -905,6 +1184,7 @@ class Handler(SimpleHTTPRequestHandler):
 def main():
     server = ThreadingHTTPServer((HOST, PORT), Handler)
     server.daemon_threads = True
+    threading.Thread(target=_asset_monitor_scheduler, name="el-gaze-asset-monitor", daemon=True).start()
     print(f"EL gaze local service listening only on {HOST}:{PORT}")
     server.serve_forever()
 

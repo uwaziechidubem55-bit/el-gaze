@@ -9,6 +9,7 @@
   {id:'jarvis',kind:'project',appId:'jarvis',patterns:[/\bjarvis\b/i,/\bvoice assistant\b/i,/\bjarvis assistant\b/i]},
   {id:'hologram',kind:'project',appId:'hologram',patterns:[/\bhologram\b/i,/\bpepper'?s ghost\b/i,/\b4[- ]panel visual\b/i]},
   {id:'censys',kind:'research',moduleId:'censys',patterns:[/\bcensys\b/i,/\bhost lookup\b/i,/\bpublic ip record\b/i]},
+  {id:'asset-monitor',kind:'research',moduleId:'asset-monitor',patterns:[/\basset monitor\b/i,/\bmonitor my (?:assets|devices)\b/i,/\bcheck my (?:assets|devices)\b/i]},
   {id:'adsb',kind:'research',moduleId:'flight',patterns:[/\badsb(?:\.lol)?\b/i,/\baircraft\b/i,/\bflight tracking\b/i,/\bplanes? near\b/i]},
   {id:'broadcastify',kind:'research',moduleId:'radio',patterns:[/\bbroadcastify\b/i,/\bpublic radio feed\b/i,/\bpolice scanner feed\b/i]},
   {id:'wigle',kind:'research',moduleId:'signal',patterns:[/\bwigle(?:\.net)?\b/i,/\bwi[- ]?fi (map|mapping|geodata)\b/i,/\bwireless signal map\b/i]},

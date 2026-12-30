@@ -9,6 +9,7 @@ const cases = [
   ['Start Jarvis voice assistant', 'jarvis'],
   ['Create a hologram concept', 'hologram'],
   ['Look up 8.8.8.8 in Censys', 'censys'],
+  ['Monitor my assets', 'asset-monitor'],
   ['Find aircraft near my location with ADSB.lol', 'adsb'],
   ['Open Broadcastify public radio feed', 'broadcastify'],
   ['Search WiGLE.net wireless mapping', 'wigle'],
@@ -42,5 +43,5 @@ assert.equal(router.matchInstalledAppRequest('please launch the game called Exam
 assert.equal(router.matchInstalledAppRequest('run app named Editor', installed)?.id, 'org.example.Editor');
 assert.equal(router.matchInstalledAppRequest('tell me about Example Game', installed), null);
 assert.equal(router.matchInstalledAppRequest('open missing game', installed), null);
-assert.equal(router.all().length, 20);
+assert.equal(router.all().length, 21);
 console.log('capability routing passed');

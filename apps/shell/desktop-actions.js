@@ -37,6 +37,30 @@
   const response=await fetch('/api/research/wigle',{method:'POST',headers:{'Content-Type':'application/json','X-EL-Consent':'user-confirmed'},body:JSON.stringify({latitude,longitude,radiusKm,username,apiKey})});
   const data=await response.json();if(!response.ok)throw new Error(data.error||'WiGLE search failed.');return data;
  }
+ async function assetMonitorList(){
+  const response=await fetch('/api/monitor/assets',{headers:{Accept:'application/json'}});
+  const data=await response.json();if(!response.ok)throw new Error(data.error||'Asset list unavailable.');return data;
+ }
+ async function assetMonitorAdd(target,ports,authorized,consent){
+  if(!consent||!authorized)throw new Error('Confirm authorization and local monitoring before adding an asset.');
+  const response=await fetch('/api/monitor/assets/add',{method:'POST',headers:{'Content-Type':'application/json','X-EL-Consent':'user-confirmed'},body:JSON.stringify({target,ports,authorized})});
+  const data=await response.json();if(!response.ok)throw new Error(data.error||'Could not add this asset.');return data;
+ }
+ async function assetMonitorCheck(assetId,consent){
+  if(!consent)throw new Error('Confirm the check for this saved asset.');
+  const response=await fetch('/api/monitor/assets/check',{method:'POST',headers:{'Content-Type':'application/json','X-EL-Consent':'user-confirmed'},body:JSON.stringify({assetId})});
+  const data=await response.json();if(!response.ok)throw new Error(data.error||'Asset check failed.');return data;
+ }
+ async function assetMonitorCheckAll(consent){
+  if(!consent)throw new Error('Confirm checks for your saved assets.');
+  const response=await fetch('/api/monitor/assets/check-all',{method:'POST',headers:{'Content-Type':'application/json','X-EL-Consent':'user-confirmed'},body:JSON.stringify({})});
+  const data=await response.json();if(!response.ok)throw new Error(data.error||'Asset checks failed.');return data;
+ }
+ async function assetMonitorRemove(assetId,consent){
+  if(!consent)throw new Error('Confirm removal of the saved asset.');
+  const response=await fetch('/api/monitor/assets/remove',{method:'POST',headers:{'Content-Type':'application/json','X-EL-Consent':'user-confirmed'},body:JSON.stringify({assetId})});
+  const data=await response.json();if(!response.ok)throw new Error(data.error||'Could not remove this asset.');return data;
+ }
  async function censysLookup(host,personalAccessToken,consent){
   if(!consent)throw new Error('Consent is required before sending the IP and Censys token.');
   const response=await fetch('/api/research/censys',{method:'POST',headers:{'Content-Type':'application/json','X-EL-Consent':'user-confirmed'},body:JSON.stringify({host,personalAccessToken})});
@@ -61,6 +85,6 @@
   const data=await response.json();if(!response.ok)throw new Error(data.error||'OpenUltron could not be launched.');return data;
  }
  async function openUltronStatus(){const response=await fetch('/api/apps/open-openultron/status',{headers:{Accept:'application/json'}});const data=await response.json();if(!response.ok)throw new Error(data.error||'OpenUltron status unavailable.');return data}
- root.ELGazeDesktopActions={adsb,overpass,wigle,grayhat,tineye,urlscanSubmit,urlscanResult,censysLookup,flatpakSearch,flatpakInstall,openChrome,openOpenUltron,openUltronStatus};
+ root.ELGazeDesktopActions={adsb,overpass,wigle,grayhat,tineye,urlscanSubmit,urlscanResult,censysLookup,assetMonitorList,assetMonitorAdd,assetMonitorCheck,assetMonitorCheckAll,assetMonitorRemove,flatpakSearch,flatpakInstall,openChrome,openOpenUltron,openUltronStatus};
  if(typeof module!=='undefined'&&module.exports)module.exports=root.ELGazeDesktopActions;
 })(typeof globalThis!=='undefined'?globalThis:this);

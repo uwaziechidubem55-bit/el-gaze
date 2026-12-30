@@ -177,6 +177,12 @@ class ShellPrototypeSmokeTests(unittest.TestCase):
         self.assertNotIn('href=', research_view)
         self.assertNotIn('target="_blank"', research_view)
 
+    def test_asset_monitor_is_explicitly_scoped_and_hourly_local(self):
+        self.assertIn("EL Asset Monitor", self.html)
+        self.assertIn("No subnet discovery or all-port scan", self.html)
+        self.assertIn("hourly while EL gaze is open", self.html)
+        self.assertIn("/api/monitor/assets/add", (ROOT / "apps/shell/desktop-actions.js").read_text(encoding="utf-8"))
+
     def test_el_gaze_home_uses_launcher_popovers_and_local_widgets(self):
         for selector in (
             'class="desktopUI"', 'class="pulseTopBar"', 'id="homeCommandInput"',
