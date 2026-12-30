@@ -44,7 +44,6 @@ rm -rf "$NATIVE_BUILD_DIR"
 cmake -S "$ROOT/apps/native/asset-monitor" -B "$NATIVE_BUILD_DIR" -DCMAKE_BUILD_TYPE=Release
 cmake --build "$NATIVE_BUILD_DIR" --parallel
 DESTDIR="$IMAGE_DIR/config/includes.chroot" cmake --install "$NATIVE_BUILD_DIR" --prefix /usr/local --strip
-install -D -m 0644 "$ROOT/image/live/config/includes.chroot/usr/share/applications/el-gaze-native-monitor.desktop" "$IMAGE_DIR/config/includes.chroot/usr/share/applications/el-gaze-native-monitor.desktop"
 mkdir -p "$IMAGE_DIR/config/includes.chroot/opt/el-gaze/scripts"
 install -D -m 0644 "$ROOT/scripts/optional_apps.py" "$IMAGE_DIR/config/includes.chroot/opt/el-gaze/scripts/optional_apps.py"
 install -D -m 0644 "$ROOT/scripts/desktop_apps.py" "$IMAGE_DIR/config/includes.chroot/opt/el-gaze/scripts/desktop_apps.py"
