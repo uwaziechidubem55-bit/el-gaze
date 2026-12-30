@@ -328,6 +328,8 @@ private:
             const QJsonDocument document = QJsonDocument::fromJson(buffer->left(newline));
             if (!document.isObject()) {
                 finish(QStringLiteral("Native service returned invalid JSON."));
+                if (ipcSmokeTest_)
+                    QTimer::singleShot(0, qApp, [] { QApplication::exit(42); });
                 return;
             }
 
@@ -348,10 +350,13 @@ private:
         });
 
         connect(socket, &QLocalSocket::errorOccurred, this,
-                [finish, socket](QLocalSocket::LocalSocketError) {
-            if (socket->state() == QLocalSocket::UnconnectedState)
+                [this, finish, socket, done](QLocalSocket::LocalSocketError) {
+            if (!*done && socket->state() == QLocalSocket::UnconnectedState) {
                 finish(QStringLiteral("EL gaze service unavailable. Launch the EL gaze "
                                       "desktop once, then retry."));
+                if (ipcSmokeTest_)
+                    QTimer::singleShot(0, qApp, [] { QApplication::exit(43); });
+            }
         });
 
         const int timeoutMs =
