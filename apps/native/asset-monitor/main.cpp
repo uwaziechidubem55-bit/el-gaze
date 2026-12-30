@@ -27,7 +27,7 @@
 class MonitorWindow final : public QMainWindow {
     Q_OBJECT
 public:
-    MonitorWindow() {
+    explicit MonitorWindow(bool ipcSmokeTest = false) : ipcSmokeTest_(ipcSmokeTest) {
         setWindowTitle(QStringLiteral("EL gaze · Authorized Asset Monitor"));
         resize(760, 560);
 
@@ -145,6 +145,8 @@ private slots:
             status_->setText(QStringLiteral(
                 "Connected · local checks run hourly while the EL gaze service is active."));
             updateActions();
+            if (ipcSmokeTest_)
+                QTimer::singleShot(0, qApp, [] { QApplication::exit(0); });
         });
     }
 
@@ -389,6 +391,7 @@ private:
     QPushButton *checkAll_ = nullptr;
     QPushButton *remove_ = nullptr;
     bool requestPending_ = false;
+    bool ipcSmokeTest_ = false;
 };
 
 int main(int argc, char *argv[]) {
@@ -401,7 +404,9 @@ int main(int argc, char *argv[]) {
     QApplication::setApplicationName(QStringLiteral("EL gaze Native Asset Monitor"));
     QApplication::setOrganizationName(QStringLiteral("EL gaze"));
 
-    MonitorWindow window;
+    const bool ipcSmokeTest = argc > 1 &&
+        QString::fromLocal8Bit(argv[1]) == QStringLiteral("--ipc-smoke-test");
+    MonitorWindow window(ipcSmokeTest);
     window.show();
     return app.exec();
 }
