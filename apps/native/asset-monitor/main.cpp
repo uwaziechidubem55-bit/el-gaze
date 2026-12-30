@@ -351,7 +351,7 @@ private:
 
         connect(socket, &QLocalSocket::errorOccurred, this,
                 [this, finish, socket, done](QLocalSocket::LocalSocketError) {
-            if (!*done && socket->state() == QLocalSocket::UnconnectedState) {
+            if (!*done) {
                 finish(QStringLiteral("EL gaze service unavailable. Launch the EL gaze "
                                       "desktop once, then retry."));
                 if (ipcSmokeTest_)
