@@ -45,12 +45,16 @@ rm -f "$LOG" "${LOG}.exit"
 : > "${LOG}.qemu-stderr"
 QEMU_EXIT_FILE="${LOG}.exit"
 QEMU_CHILD_PID_FILE="${LOG}.pid"
+QEMU_MONITOR_SOCKET="${LOG}.monitor.sock"
+SCREENSHOT="${LOG}.screen.png"
+rm -f "$QEMU_MONITOR_SOCKET" "$SCREENSHOT"
 (
   set +e
   timeout --signal=TERM --kill-after=10s "${BOOT_TIMEOUT}s" \
     qemu-system-x86_64 \
       "${ACCEL[@]}" \
-      -m 4096 -smp 2 -vga std -display none -monitor none \
+      -m 4096 -smp 2 -vga std -display none \
+      -monitor "unix:$QEMU_MONITOR_SOCKET,server=on,wait=off" \
       -serial "file:$LOG" -no-reboot -boot order=d \
       -cdrom "$ISO" -net none \
       >"${LOG}.qemu-stderr" 2>&1 &
@@ -73,12 +77,18 @@ cleanup() {
 trap cleanup EXIT INT TERM
 
 end=$((SECONDS + BOOT_TIMEOUT))
+screenshot_at=$((SECONDS + BOOT_TIMEOUT * 3 / 4))
+screenshot_attempted=0
 while (( SECONDS < end )); do
   if grep -Fq '=== END EL GAZE GRAPHICS DIAGNOSTICS ===' "$LOG" 2>/dev/null; then
     break
   fi
   if [[ -s "$QEMU_EXIT_FILE" ]] || ! kill -0 "$QEMU_PID" 2>/dev/null; then
     break
+  fi
+  if (( screenshot_attempted == 0 && SECONDS >= screenshot_at )); then
+    screenshot_attempted=1
+    python3 "$ROOT/scripts/qemu-screen-dump.py" "$QEMU_MONITOR_SOCKET" "$SCREENSHOT" || true
   fi
   sleep 2
 done
@@ -87,6 +97,9 @@ if ! grep -Fq '=== END EL GAZE GRAPHICS DIAGNOSTICS ===' "$LOG" 2>/dev/null; the
   echo "QEMU did not reach the EL gaze boot diagnostic marker within ${BOOT_TIMEOUT}s." >&2
   if [[ -s "$QEMU_EXIT_FILE" ]]; then
     printf 'QEMU/timeout exit status: %s\n' "$(cat "$QEMU_EXIT_FILE")" >&2
+  fi
+  if [[ -s "$SCREENSHOT" ]]; then
+    echo "QEMU display capture: $SCREENSHOT" >&2
   fi
   cat "${LOG}.qemu-stderr" >&2 || true
   tail -n 120 "$LOG" >&2 || true
