@@ -43,7 +43,8 @@ def run_case(name, expected_code, reply=None):
                     request = json.loads(data.split(b"\n", 1)[0])
                     if request != {"action": "list"}:
                         raise AssertionError(f"Unexpected request: {request!r}")
-                    connection.sendall(reply)
+                    if reply is not None:
+                        connection.sendall(reply)
 
             code = process.wait(timeout=5)
             if code != expected_code:
