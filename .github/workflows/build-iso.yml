@@ -75,6 +75,15 @@ jobs:
           sudo apt-get install -y qemu-system-x86
           ./scripts/smoke-test-iso.sh build/el-gaze-amd64-unstable.iso
 
+      - name: Upload QEMU boot diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: el-gaze-qemu-diagnostics
+          path: ${{ runner.temp }}/el-gaze-qemu-${{ github.run_id }}/*
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Publish ISO artifact
         uses: actions/upload-artifact@v4
         with:
