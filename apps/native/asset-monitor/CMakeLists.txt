@@ -18,5 +18,5 @@ enable_testing()
 add_test(NAME native-monitor-version COMMAND el-gaze-native-monitor --version)
 add_test(NAME native-monitor-ipc-smoke
     COMMAND "${Python3_EXECUTABLE}"
-            "${CMAKE_SOURCE_DIR}/tests/test_native_monitor_qt_ipc.py"
+            "${CMAKE_CURRENT_LIST_DIR}/../../../tests/test_native_monitor_qt_ipc.py"
             "$<TARGET_FILE:el-gaze-native-monitor>")
