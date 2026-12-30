@@ -170,6 +170,57 @@ class LocalServerTests(unittest.TestCase):
         self.assertEqual(data["provider"], "Censys")
         self.assertEqual(provider.call_args.args, ("8.8.8.8", "censys_test_token_123456"))
 
+    def test_asset_monitor_target_and_ports_are_strictly_bounded(self):
+        self.assertEqual(server_module._normalize_monitor_target("192.168.1.20"), "192.168.1.20")
+        self.assertEqual(server_module._normalize_monitor_target("8.8.8.8"), "8.8.8.8")
+        self.assertEqual(server_module._normalize_monitor_ports([80, 443, 80]), [80, 443])
+        for target in ["127.0.0.1", "169.254.1.1", "192.168.1.0/24", "localhost", "router.local", "203.0.113.9"]:
+            with self.subTest(target=target), self.assertRaises(ValueError):
+                server_module._normalize_monitor_target(target)
+        for ports in [[], [0], [65536], ["80-443"], list(range(1, 10))]:
+            with self.subTest(ports=ports), self.assertRaises(ValueError):
+                server_module._normalize_monitor_ports(ports)
+
+    def test_asset_monitor_store_add_remove_and_private_file_permissions(self):
+        with tempfile.TemporaryDirectory() as temp, patch.object(server_module.Path, "home", return_value=pathlib.Path(temp)):
+            asset = server_module.add_monitored_asset("192.168.1.20", [80, 443], True)
+            self.assertEqual(asset["target"], "192.168.1.20")
+            self.assertEqual(len(server_module.list_monitored_assets()), 1)
+            path = server_module._asset_monitor_path()
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+            server_module.remove_monitored_asset(asset["id"])
+            self.assertEqual(server_module.list_monitored_assets(), [])
+        with self.assertRaises(ValueError):
+            server_module.add_monitored_asset("8.8.8.8", [443], False)
+
+    def test_asset_monitor_probe_checks_only_selected_tcp_port(self):
+        fake_socket = unittest.mock.Mock()
+        with patch("socket.create_connection", return_value=fake_socket) as connect:
+            result = server_module._probe_monitored_port("192.168.1.20", "192.168.1.20", 8443)
+        connect.assert_called_once_with(("192.168.1.20", 8443), timeout=server_module.ASSET_MONITOR_TIMEOUT)
+        self.assertEqual(result["state"], "open")
+        self.assertEqual(result["port"], 8443)
+
+    def test_asset_monitor_http_endpoints_require_consent_and_keep_assets_local(self):
+        with tempfile.TemporaryDirectory() as temp, patch.object(server_module.Path, "home", return_value=pathlib.Path(temp)):
+            headers = {"Content-Type":"application/json", "Origin":server_module.ORIGIN, "Host":"127.0.0.1:8765"}
+            payload = json.dumps({"target":"192.168.1.20", "ports":[80,443], "authorized":True}).encode()
+            req = urllib.request.Request(self.url + "/api/monitor/assets/add", data=payload, headers=headers)
+            with self.assertRaises(urllib.error.HTTPError) as error:
+                urllib.request.urlopen(req, timeout=3)
+            self.assertEqual(error.exception.code, 403)
+            headers["X-EL-Consent"] = "user-confirmed"
+            req = urllib.request.Request(self.url + "/api/monitor/assets/add", data=payload, headers=headers)
+            with urllib.request.urlopen(req, timeout=3) as response:
+                created = json.loads(response.read())["asset"]
+                self.assertEqual(response.status, 201)
+            get_headers = {"Origin":server_module.ORIGIN, "Host":"127.0.0.1:8765"}
+            req = urllib.request.Request(self.url + "/api/monitor/assets", headers=get_headers)
+            with urllib.request.urlopen(req, timeout=3) as response:
+                listing = json.loads(response.read())
+            self.assertEqual(listing["assets"][0]["id"], created["id"])
+            self.assertEqual(listing["storage"], "local-user-only")
+
     def test_archive_target_validation_rejects_local_or_credentialed_urls(self):
         for target in ["file:///etc/passwd", "http://localhost/private", "http://127.0.0.1/", "https://user:pass@example.com/", "http://intranet/"]:
             with self.subTest(target=target), self.assertRaises(ValueError):
