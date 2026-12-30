@@ -8,7 +8,7 @@ const cases = [
   ['Open Jarvis OS workforce dashboard', 'javis'],
   ['Start Jarvis voice assistant', 'jarvis'],
   ['Create a hologram concept', 'hologram'],
-  ['Search Shodan for port 443', 'shodan'],
+  ['Look up 8.8.8.8 in Censys', 'censys'],
   ['Find aircraft near my location with ADSB.lol', 'adsb'],
   ['Open Broadcastify public radio feed', 'broadcastify'],
   ['Search WiGLE.net wireless mapping', 'wigle'],
@@ -29,7 +29,7 @@ assert.deepEqual(router.suggestInputs('adsb', 'Find aircraft near 4.8156, 7.0498
 assert.deepEqual(router.suggestInputs('overpass', 'Find hospitals near Port Harcourt'), { term: 'hospitals', location: 'Port Harcourt' });
 assert.equal(router.suggestInputs('overpass', '[out:json]; node[amenity="library"]; out 50;').overpassQL, '[out:json]; node[amenity="library"]; out 50;');
 assert.equal(router.suggestInputs('wayback', 'Find archived https://example.org/page on Wayback').url, 'https://example.org/page');
-assert.equal(router.suggestInputs('shodan', 'Search Shodan for port:443 country:NG').query, 'port:443 country:NG');
+assert.equal(router.suggestInputs('censys', 'Look up 8.8.8.8 in Censys').host, '8.8.8.8');
 assert.deepEqual(router.suggestInputs('grayhat', 'Search bucket my-assets-bucket for invoices'), { bucket: 'my-assets-bucket', keywords: 'invoices' });
 assert.deepEqual(router.suggestInputs('canarytokens', 'Create an AWS credential decoy for staging deployment'), { purpose: 'AWS credential decoy', memo: 'staging deployment' });
 assert.deepEqual(router.suggestInputs('canarytokens', 'Create DNS hostname token'), { purpose: 'DNS hostname' });

@@ -37,10 +37,10 @@
   const response=await fetch('/api/research/wigle',{method:'POST',headers:{'Content-Type':'application/json','X-EL-Consent':'user-confirmed'},body:JSON.stringify({latitude,longitude,radiusKm,username,apiKey})});
   const data=await response.json();if(!response.ok)throw new Error(data.error||'WiGLE search failed.');return data;
  }
- async function shodan(query,key,consent){  
-  if(!consent)throw new Error('Consent is required before sending the query and API key to Shodan.');
-  const response=await fetch('/api/research/shodan',{method:'POST',headers:{'Content-Type':'application/json','X-EL-Consent':'user-confirmed'},body:JSON.stringify({query,apiKey:key})});
-  const data=await response.json();if(!response.ok)throw new Error(data.error||'Shodan request failed.');return data;
+ async function censysLookup(host,personalAccessToken,consent){
+  if(!consent)throw new Error('Consent is required before sending the IP and Censys token.');
+  const response=await fetch('/api/research/censys',{method:'POST',headers:{'Content-Type':'application/json','X-EL-Consent':'user-confirmed'},body:JSON.stringify({host,personalAccessToken})});
+  const data=await response.json();if(!response.ok)throw new Error(data.error||'Censys lookup failed.');return data;
  }
  async function flatpakSearch(query,consent){
   if(!consent)throw new Error('Consent is required before sending the app query to Flathub.');
@@ -61,6 +61,6 @@
   const data=await response.json();if(!response.ok)throw new Error(data.error||'OpenUltron could not be launched.');return data;
  }
  async function openUltronStatus(){const response=await fetch('/api/apps/open-openultron/status',{headers:{Accept:'application/json'}});const data=await response.json();if(!response.ok)throw new Error(data.error||'OpenUltron status unavailable.');return data}
- root.ELGazeDesktopActions={adsb,overpass,wigle,grayhat,tineye,urlscanSubmit,urlscanResult,shodan,flatpakSearch,flatpakInstall,openChrome,openOpenUltron,openUltronStatus};
+ root.ELGazeDesktopActions={adsb,overpass,wigle,grayhat,tineye,urlscanSubmit,urlscanResult,censysLookup,flatpakSearch,flatpakInstall,openChrome,openOpenUltron,openUltronStatus};
  if(typeof module!=='undefined'&&module.exports)module.exports=root.ELGazeDesktopActions;
 })(typeof globalThis!=='undefined'?globalThis:this);
